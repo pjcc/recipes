@@ -72,5 +72,6 @@ export const SYNONYMS = [
   ['Mixed spice', 'pumpkin pie spice'],
   ['Wholemeal bread', 'whole wheat bread'],
   ['Mozzarella', 'mozzerella', 'mozarella'],
+  ['Sun-dried tomatoes', 'sundried tomatoes', 'sun dried tomatoes'],
   ['Cauliflower', 'caulliflower'],
 ];

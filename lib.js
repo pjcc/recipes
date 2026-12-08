@@ -1,0 +1,185 @@
+// Pure logic shared by the app: ingredient matching, regional synonyms,
+// suggestions, search and record clean-up. No DOM, no Firebase - tested in Node.
+import { COMMON_INGREDIENTS } from './ingredients.js';
+import { SYNONYMS } from './synonyms.js';
+
+export const LIMITS = { name: 200, category: 60, tag: 60, tags: 30, line: 500, lines: 100, step: 2000, steps: 60, short: 60, url: 1000, notes: 5000, links: 5 };
+const STOP = new Set(['of', 'and', 'the', 'a', 'an', 'fresh', 'or', 'to', 'with']);
+
+export const tokens = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+
+// Same word, or a regular plural of it (tomato ~ tomatoes, chilli ~ chillies, berry ~ berries).
+// Deliberately not a prefix match, so 'pea' never hits 'pear' or 'peanut'.
+export function tokMatch(a, b) {
+  if (a === b) return true;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  return l === s + 's' || l === s + 'es' || (s.endsWith('y') && l === s.slice(0, -1) + 'ies');
+}
+
+// --- Synonyms ---
+const SYN_INDEX = new Map(); // normalised name -> group index
+SYNONYMS.forEach((g, i) => g.forEach((n) => SYN_INDEX.set(tokens(n).join(' '), i)));
+
+function groupOf(term) {
+  const key = tokens(term).join(' ');
+  if (SYN_INDEX.has(key)) return SYN_INDEX.get(key);
+  // tolerate plural/singular of the whole term ('zucchinis', 'scallion')
+  for (const [k, i] of SYN_INDEX) {
+    const a = k.split(' '), b = key.split(' ');
+    if (a.length === b.length && a.every((w, j) => tokMatch(w, b[j]))) return i;
+  }
+  return -1;
+}
+
+export function variantsOf(term) {
+  const g = groupOf(term);
+  return g < 0 ? [term] : SYNONYMS[g];
+}
+
+export function canonicalOf(term) {
+  const g = groupOf(term);
+  return g < 0 ? null : SYNONYMS[g][0];
+}
+
+// --- Matching ---
+function termInLine(termToks, lineToks) {
+  return termToks.length > 0 && termToks.every((t) => lineToks.some((w) => tokMatch(t, w)));
+}
+
+const termToks = (t) => tokens(t).filter((w) => !STOP.has(w));
+
+// Does this recipe use the ingredient? Checks tags and full ingredient lines,
+// under every regional name for it.
+export function recipeUses(recipe, term) {
+  const lines = recipeLineTokens(recipe);
+  return variantsOf(term).some((v) => {
+    const tt = termToks(v);
+    return lines.some((lt) => termInLine(tt, lt));
+  });
+}
+
+const lineCache = new WeakMap();
+function recipeLineTokens(r) {
+  let c = lineCache.get(r);
+  if (!c) {
+    c = [...(r.tags || []), ...(r.ingredients || [])].map(tokens);
+    lineCache.set(r, c);
+  }
+  return c;
+}
+
+export const usageCount = (recipes, term) => recipes.reduce((n, r) => n + (recipeUses(r, term) ? 1 : 0), 0);
+
+// --- Search box (name, tags, ingredients; prefix per word, plus synonyms) ---
+export function searchRecipes(recipes, q) {
+  const qt = tokens(q);
+  if (!qt.length) return recipes;
+  const syn = groupOf(q) >= 0;
+  return recipes.filter((r) => {
+    const hay = tokens([r.name, r.category, ...(r.tags || []), ...(r.ingredients || [])].join(' '));
+    if (qt.every((t) => hay.some((w) => w.startsWith(t) || tokMatch(t, w)))) return true;
+    return syn && recipeUses(r, q);
+  });
+}
+
+// --- Suggestions for the ingredient combobox ---
+// Household tags come first with how many recipes use them; then common
+// ingredients; regional names map to the household or UK name.
+export function allTags(recipes) {
+  const m = new Map();
+  for (const r of recipes) for (const t of r.tags || []) {
+    const k = tokens(t).join(' ');
+    if (k && !m.has(k)) m.set(k, t);
+  }
+  return [...m.values()];
+}
+
+export function suggest(query, recipes, exclude = [], max = 8) {
+  const q = tokens(query).join(' ');
+  const excluded = new Set(exclude.map((e) => canonKey(e)));
+  const cands = new Map(); // canonKey -> {name, also, own}
+  const add = (name, also, own) => {
+    const k = canonKey(name);
+    if (excluded.has(k)) return;
+    const cur = cands.get(k);
+    if (!cur || (own && !cur.own)) cands.set(k, { name, also: also || (cur && cur.also) || '', own });
+  };
+  const hit = (name) => {
+    if (!q) return 3;
+    const n = tokens(name).join(' ');
+    if (n.startsWith(q)) return 3;
+    if (n.split(' ').some((w) => w.startsWith(q))) return 2;
+    return q.length >= 3 && n.includes(q) ? 1 : 0;
+  };
+  for (const t of allTags(recipes)) if (hit(t)) add(t, '', true);
+  for (const t of COMMON_INGREDIENTS) if (hit(t)) add(t, '', false);
+  if (q) {
+    for (const g of SYNONYMS) {
+      const alias = g.find((n) => hit(n));
+      if (alias) add(g[0], tokens(alias).join(' ') === tokens(g[0]).join(' ') ? '' : alias, false);
+    }
+  }
+  const list = [...cands.values()].map((c) => ({ ...c, score: Math.max(hit(c.name), c.also ? 2 : 0) }));
+  // Usage is the slow part: only count for plausible candidates
+  list.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
+  const top = list.slice(0, 40).map((c) => ({ ...c, used: usageCount(recipes, c.name) }));
+  top.sort((a, b) => (b.used > 0) - (a.used > 0) || b.score - a.score || b.used - a.used || a.name.localeCompare(b.name));
+  return top.slice(0, max).map(({ name, also, used }) => ({ name, also, used }));
+}
+
+// Household names win over the canonical UK name, so 'Quorn chicken' and
+// 'Quorn pieces' do not both appear
+function canonKey(name) {
+  const g = groupOf(name);
+  return g >= 0 ? `syn:${g}` : tokens(name).join(' ');
+}
+
+export function topTags(recipes, n = 12) {
+  const counts = new Map();
+  for (const r of recipes) for (const t of new Set((r.tags || []).map((x) => canonKey(x)))) counts.set(t, (counts.get(t) || 0) + 1);
+  const names = new Map();
+  for (const r of recipes) for (const t of r.tags || []) if (!names.has(canonKey(t))) names.set(canonKey(t), t);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([k, c]) => ({ name: names.get(k), used: c }));
+}
+
+// --- Cleaning records (form input, imports) to the shape the rules accept ---
+const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max);
+export function safeUrl(v, httpsOnly = false) {
+  const s = str(v, LIMITS.url);
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || (!httpsOnly && u.protocol === 'http:')) return /[\s<>"]/.test(u.href) ? '' : u.href.slice(0, LIMITS.url);
+  } catch { /* not a URL */ }
+  return '';
+}
+const list = (v, max, each) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => str(x, each)).filter(Boolean).slice(0, max);
+
+export function cleanRecipe(r) {
+  const tags = [];
+  for (const t of list(r.tags, LIMITS.tags * 2, LIMITS.tag)) if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+  const links = (Array.isArray(r.links) ? r.links : [])
+    .map((l) => ({ label: str(l && l.label, 80) || 'Link', url: safeUrl(l && l.url) }))
+    .filter((l) => l.url).slice(0, LIMITS.links);
+  const rating = Math.round(Number(r.rating) || 0);
+  return {
+    name: str(r.name, LIMITS.name),
+    category: str(r.category, LIMITS.category) || 'Added',
+    tags: tags.slice(0, LIMITS.tags),
+    ingredients: list(r.ingredients, LIMITS.lines, LIMITS.line),
+    steps: list(r.steps, LIMITS.steps, LIMITS.step),
+    sourceUrl: safeUrl(r.sourceUrl),
+    links,
+    image: safeUrl(r.image, true),
+    servings: str(r.servings, LIMITS.short),
+    totalTime: str(r.totalTime, LIMITS.short),
+    cooked: r.cooked === true,
+    rating: Math.min(5, Math.max(0, rating)),
+    makeAgain: ['yes', 'maybe', 'no'].includes(r.makeAgain) ? r.makeAgain : '',
+    notes: str(r.notes, LIMITS.notes),
+  };
+}
+
+export const slug = (s) => tokens(s).join('-').slice(0, 60) || 'recipe';
+export const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);

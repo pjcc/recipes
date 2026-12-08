@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self'; font-src 'self'; img-src 'self' https: data:; connect-src 'self' https://www.gstatic.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://recipes-scrape.piers-carrigan.workers.dev; frame-src https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f6f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1d1b21" media="(prefers-color-scheme: dark)">
+  <title>Recipes</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="preload" href="fonts/young-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body data-state="boot" data-pane1="list" data-pane2="none">
+
+  <!-- Signed-out and waiting states -->
+  <div class="gate" id="gate">
+    <div class="gate-card">
+      <svg class="gate-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="icons/sprite.svg#tin"/></svg>
+      <h1 class="gate-title">Recipes</h1>
+      <p class="gate-text" data-show="boot">Opening the recipe tin…</p>
+      <div data-show="signin">
+        <p class="gate-text">The household recipe box. Sign in with the Google account Piers added.</p>
+        <button type="button" class="btn btn-google" id="signin-btn">
+          <svg viewBox="0 0 48 48" aria-hidden="true" class="g-logo"><use href="icons/sprite.svg#google"/></svg>
+          Sign in with Google
+        </button>
+        <p class="gate-error" id="signin-error" role="alert"></p>
+      </div>
+      <div data-show="denied">
+        <p class="gate-text"><strong id="denied-email"></strong> is not on the list yet. Ask Piers to add it, then sign in again.</p>
+        <button type="button" class="btn" id="denied-signout">Use a different account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App shell -->
+  <div class="shell" id="shell">
+    <header class="topbar">
+      <a class="brand" href="#/">Recipes</a>
+      <nav class="tabs" aria-label="Main">
+        <a href="#/" data-tab="list"><svg aria-hidden="true"><use href="icons/sprite.svg#book"/></svg><span>Recipes</span></a>
+        <a href="#/find" data-tab="find"><svg aria-hidden="true"><use href="icons/sprite.svg#basket"/></svg><span>What can I make?</span></a>
+        <a href="#/add" data-tab="add"><svg aria-hidden="true"><use href="icons/sprite.svg#plus"/></svg><span>Add</span></a>
+      </nav>
+      <button type="button" class="avatar" id="menu-btn" aria-label="Account and settings" aria-haspopup="dialog"></button>
+    </header>
+
+    <main class="panes">
+      <!-- Pane 1: list or ingredient finder -->
+      <section class="pane pane1" id="pane1" aria-label="Recipe list">
+        <div class="view view-list">
+          <div class="toolbar">
+            <label class="search">
+              <svg aria-hidden="true"><use href="icons/sprite.svg#search"/></svg>
+              <span class="visually-hidden">Search recipes</span>
+              <input type="search" id="q" placeholder="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">
+            </label>
+            <div class="chips" id="cat-chips" role="group" aria-label="Category"></div>
+            <div class="filter-row">
+              <div class="chips" role="group" aria-label="Status" id="status-chips">
+                <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
+                <button type="button" class="chip" data-status="untried" aria-pressed="false">Not tried yet</button>
+                <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
+              </div>
+              <label class="sort"><span class="visually-hidden">Sort</span>
+                <select id="sort">
+                  <option value="az">A to Z</option>
+                  <option value="rating">Best rated</option>
+                  <option value="recent">Recently changed</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <p class="count" id="list-count" aria-live="polite"></p>
+          <ul class="cards" id="list"></ul>
+        </div>
+
+        <div class="view view-find">
+          <div class="toolbar">
+            <h2 class="pane-title">What can I make?</h2>
+            <p class="hint">Add what you have. Recipes using the most of it come first.</p>
+            <div class="tag-input" data-combobox="find">
+              <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
+              <input type="text" id="find-input" placeholder="Add an ingredient" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="done">
+              <ul class="options" id="find-options" role="listbox" aria-label="Ingredient suggestions" hidden></ul>
+            </div>
+            <div class="chips" id="find-quick" role="group" aria-label="Most used ingredients"></div>
+          </div>
+          <p class="count" id="find-count" aria-live="polite"></p>
+          <ul class="cards" id="find-list"></ul>
+        </div>
+      </section>
+
+      <!-- Pane 2: recipe or form -->
+      <section class="pane pane2" id="pane2" aria-label="Recipe">
+        <div class="view view-empty">
+          <p class="empty-note">Pick a recipe to see it here.</p>
+        </div>
+        <article class="view view-detail" id="detail" aria-labelledby="d-name"></article>
+        <div class="view view-form" id="form-view"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Account menu -->
+  <dialog id="menu" aria-labelledby="menu-title" closedby="any">
+    <h1 id="menu-title" class="dialog-title">Account</h1>
+    <p class="menu-email" id="menu-email"></p>
+    <div class="menu-actions">
+      <button type="button" class="btn" id="export-btn">Export backup (JSON)</button>
+      <label class="btn file-btn">Import recipes (JSON)<input type="file" id="import-file" accept="application/json,.json" class="visually-hidden"></label>
+      <button type="button" class="btn" id="signout-btn">Sign out</button>
+    </div>
+    <details class="inspiration" id="inspiration" hidden>
+      <summary>Where we find recipes</summary>
+      <ul id="inspiration-list"></ul>
+    </details>
+    <form method="dialog"><button class="btn btn-quiet" autofocus>Close</button></form>
+  </dialog>
+
+  <!-- Confirm delete -->
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h1 id="confirm-title" class="dialog-title">Delete this recipe?</h1>
+    <p id="confirm-text"></p>
+    <form method="dialog" class="dialog-buttons">
+      <button value="delete" class="btn btn-danger">Delete</button>
+      <button value="cancel" class="btn" autofocus>Keep it</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button type="button" class="toast-action" id="toast-action" hidden></button>
+  </div>
+
+  <noscript><p class="gate-text">This app needs JavaScript.</p></noscript>
+</body>
+</html>
