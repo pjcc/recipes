@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Source of truth for access control. Paste into Firebase Console >
+// Firestore > Rules > Publish after every change (it does not deploy with Pages).
+//
+// Sign-in is open Google auth, so `request.auth != null` means anyone with a
+// Google account. Access therefore hangs on `approved()`: a verified email that
+// has a document in `allowed/`. Add people by creating `allowed/<lowercase email>`
+// (any fields, or none) in the console. Remove the doc to revoke instantly.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function email() {
+      return request.auth.token.email.lower();
+    }
+
+    function approved() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/allowed/$(email()));
+    }
+
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function httpUrl(v) {
+      return v is string && v.size() <= 1000 && (v == '' || v.matches('^https?://[^\\s<>"]+$'));
+    }
+
+    function link(l) {
+      return l is map && l.keys().hasOnly(['label', 'url']) && str(l.label, 80) && httpUrl(l.url) && l.url != '';
+    }
+
+    // Rules cannot loop, so check each index of the (max 5) links list
+    function links(ls) {
+      return ls is list && ls.size() <= 5
+        && (ls.size() < 1 || link(ls[0]))
+        && (ls.size() < 2 || link(ls[1]))
+        && (ls.size() < 3 || link(ls[2]))
+        && (ls.size() < 4 || link(ls[3]))
+        && (ls.size() < 5 || link(ls[4]));
+    }
+
+    function validRecipe(d) {
+      return d.keys().hasOnly(['name', 'category', 'tags', 'ingredients', 'steps', 'sourceUrl', 'links',
+                               'image', 'servings', 'totalTime', 'cooked', 'rating', 'makeAgain', 'notes',
+                               'createdAt', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['name', 'updatedAt', 'updatedBy'])
+        && str(d.name, 200) && d.name.size() > 0
+        && str(d.get('category', ''), 60)
+        && d.get('tags', []) is list && d.get('tags', []).size() <= 30
+        && d.get('ingredients', []) is list && d.get('ingredients', []).size() <= 100
+        && d.get('steps', []) is list && d.get('steps', []).size() <= 60
+        && httpUrl(d.get('sourceUrl', ''))
+        && links(d.get('links', []))
+        && d.get('image', '') is string && d.get('image', '').size() <= 1000
+        && (d.get('image', '') == '' || d.get('image', '').matches('^https://[^\\s<>"]+$'))
+        && str(d.get('servings', ''), 60)
+        && str(d.get('totalTime', ''), 60)
+        && d.get('cooked', false) is bool
+        && d.get('rating', 0) is int && d.get('rating', 0) >= 0 && d.get('rating', 0) <= 5
+        && d.get('makeAgain', '') in ['', 'yes', 'maybe', 'no']
+        && str(d.get('notes', ''), 5000)
+        && d.updatedAt == request.time
+        && d.updatedBy == email();
+    }
+
+    // Approved users can see whether they are approved; nobody can list or edit the allowlist
+    match /allowed/{who} {
+      allow get: if request.auth != null && request.auth.token.email_verified == true && who == email();
+      allow list, write: if false;
+    }
+
+    match /recipes/{id} {
+      allow read: if approved();
+      allow create: if approved() && id.size() <= 80 && validRecipe(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if approved() && validRecipe(request.resource.data)
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null);
+      allow delete: if approved();
+    }
+
+    // Shared bits that are not recipes (e.g. the inspiration list from the spreadsheet)
+    match /meta/{doc} {
+      allow read: if approved();
+      allow write: if approved() && doc in ['inspiration']
+        && request.resource.data.keys().hasOnly(['items'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 100;
+    }
+  }
+}

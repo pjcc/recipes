@@ -1,0 +1,9 @@
+name = "recipes-scrape"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+# account_id = "<32-hex id from any dash.cloudflare.com/<id>/... URL>"  # only if wrangler cannot find it
+
+[vars]
+FIREBASE_PROJECT_ID = "REPLACE_WITH_FIREBASE_PROJECT_ID"
+ALLOWED_ORIGINS = "https://piers.qa,http://127.0.0.1:8080,http://localhost:8080"

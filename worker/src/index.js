@@ -1,0 +1,144 @@
+// recipes-scrape: POST /scrape {url} -> {recipe} for approved users only.
+//
+// Auth: the caller's Firebase ID token is forwarded to Firestore to read
+// allowed/<email>. Firestore verifies the token (signature, expiry, project)
+// and the rule only allows reading your *own* allowed doc, so a token whose
+// payload we decode without verifying cannot claim someone else's email.
+// One allowlist (Firestore), no secrets here.
+
+import { parseRecipes } from './parse.js';
+
+const MAX_BYTES = 3 * 1024 * 1024;
+const MAX_REDIRECTS = 4;
+const TIMEOUT_MS = 10000;
+const UA = 'Mozilla/5.0 (compatible; RecipeCard/1.0; personal recipe box)';
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get('Origin') || '';
+    const allowedOrigins = String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const cors = allowedOrigins.includes(origin)
+      ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }
+      : { Vary: 'Origin' };
+
+    if (request.method === 'OPTIONS') {
+      if (!cors['Access-Control-Allow-Origin']) return new Response(null, { status: 403, headers: cors });
+      return new Response(null, {
+        status: 204,
+        headers: { ...cors, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' },
+      });
+    }
+
+    const reply = (status, body) => new Response(JSON.stringify(body), {
+      status,
+      headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+    });
+
+    const url = new URL(request.url);
+    if (url.pathname !== '/scrape' || request.method !== 'POST') return reply(404, { error: 'Not found' });
+    // Unconditional: a missing Origin (curl, scripts) is refused too. The auth check below is the real gate
+    if (!cors['Access-Control-Allow-Origin']) return reply(403, { error: 'Origin not allowed' });
+
+    const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const who = await approvedEmail(token, env.FIREBASE_PROJECT_ID);
+    if (!who) return reply(401, { error: 'Sign in with an approved account' });
+
+    let target;
+    try {
+      const body = await request.json();
+      target = checkTarget(body && body.url);
+    } catch {
+      return reply(400, { error: 'Send JSON: {"url": "https://..."}' });
+    }
+    if (!target) return reply(400, { error: 'That is not a public web address' });
+
+    try {
+      const { html, finalUrl } = await fetchPage(target);
+      const found = parseRecipes(html, finalUrl);
+      if (!found.length) return reply(422, { error: 'No recipe found on that page. Add it by hand instead', sourceUrl: finalUrl });
+      return reply(200, { recipes: found.slice(0, 5), sourceUrl: finalUrl });
+    } catch (e) {
+      return reply(502, { error: e.expose ? e.message : 'Could not fetch that page' });
+    }
+  },
+};
+
+function fail(message) {
+  const e = new Error(message);
+  e.expose = true;
+  return e;
+}
+
+async function approvedEmail(token, projectId) {
+  if (!token || token.length > 4096 || !projectId) return null;
+  let email;
+  try {
+    const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+    email = String(payload.email || '').toLowerCase();
+  } catch { return null; }
+  if (!email || email.length > 254) return null;
+  const doc = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/allowed/${encodeURIComponent(email)}`;
+  const res = await fetch(doc, { headers: { Authorization: `Bearer ${token}` } });
+  return res.ok ? email : null;
+}
+
+// SSRF guard: public http(s) hostnames on standard ports only
+function checkTarget(raw) {
+  if (typeof raw !== 'string' || raw.length > 2000) return null;
+  let u;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (u.username || u.password) return null;
+  if (u.port && u.port !== '80' && u.port !== '443') return null;
+  const h = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (!h.includes('.')) return null; // localhost, intranet names, bare integer IPs
+  if (h.startsWith('[') || h.includes(':')) return null; // any IPv6 literal
+  if (/^[\d.]+$/.test(h) || /^0x/i.test(h) || /^(\d+|0x[0-9a-f]+)(\.(\d+|0x[0-9a-f]+)){0,3}$/i.test(h)) return null; // IPv4 in any notation
+  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa)$/.test(h)) return null;
+  u.hash = '';
+  return u;
+}
+
+async function fetchPage(start) {
+  let current = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetch(current.href, {
+      redirect: 'manual',
+      headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-GB,en;q=0.8' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cf: { cacheTtl: 3600, cacheEverything: true },
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const next = checkTarget(new URL(res.headers.get('Location') || '', current).href);
+      if (!next) throw fail('That page redirects somewhere it cannot be fetched from');
+      current = next;
+      continue;
+    }
+    if (res.status === 403 || res.status === 429) throw fail('That site blocks automatic fetching. Add it by hand instead');
+    if (!res.ok) throw fail(`That page returned an error (${res.status})`);
+    const type = res.headers.get('Content-Type') || '';
+    if (!/text\/html|application\/xhtml/i.test(type)) throw fail('That link is not a web page');
+    const len = Number(res.headers.get('Content-Length') || 0);
+    if (len > MAX_BYTES) throw fail('That page is too large');
+    return { html: await readCapped(res), finalUrl: current.href };
+  }
+  throw fail('Too many redirects');
+}
+
+async function readCapped(res) {
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BYTES) { await reader.cancel(); throw fail('That page is too large'); }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { all.set(c, off); off += c.byteLength; }
+  return new TextDecoder('utf-8', { fatal: false }).decode(all);
+}
