@@ -42,7 +42,7 @@ Independent review by a Sonnet subagent (read-only), plus emulator tests. Verdic
 - **List elements untyped in rules** (a `[{}]` in tags could crash the combobox for everyone) -> rules add `join('|').size() <= N` per list, which rejects maps/lists and bounds total size; client runs `cleanRecipe` on every document as it loads. Numbers still pass the rules (join coerces them) and are coerced to strings by the client
 - **Worker quota exhaustion** -> per-IP rate limit (20/min, Workers ratelimit binding) before any outbound call; unverified pre-filter on `aud`/`iss`/`exp`/`email_verified` so junk tokens never reach Firestore
 - **Quadratic regexes on hostile pages** -> JSON-LD found by linear `indexOf` scan; microdata matches searched in a bounded 20 KB window, max 300 tries; `clean()` caps input. Measured: 2.9 MB hostile page 3 ms, 1.3 MB microdata bomb 4 ms (was 13 s)
-- **CSP** -> `script-src` scoped to `gstatic.com/firebasejs/13.4.0/` and `apis.google.com/js/`; dropped `data:` from `img-src`
+- **CSP** -> `script-src` scoped to `gstatic.com/firebasejs/13.4.0/` and `apis.google.com`; dropped `data:` from `img-src`. (Scoping to `apis.google.com/js/` broke real sign-in: the gapi loader pulls `apis.google.com/_/scs/...`. Demo mode never exercises it, so test sign-in against the real project after any CSP change)
 - **Service worker** -> network-first for own files (a fix lands on the next load, no mixed versions); cache only offline
 - **Malformed `#/r/%` hash** -> decode wrapped
 
