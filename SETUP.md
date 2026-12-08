@@ -35,7 +35,7 @@ The Worker holds no secrets. It only answers signed-in users whose email is in `
 ## 4. First sign-in and the starter recipes
 
 1. Open <https://piers.qa/recipes/>, **Sign in with Google**
-2. Tap your initial (top right) > **Import recipes (JSON)** > choose `C:\dev\recipe_collator\data\seed.json`. That file stays on your machine (it is gitignored, because it holds text copied from recipe sites)
+2. Tap your initial (top right) > **Admin** > Backup > **Import recipes (JSON)** > choose `C:\dev\recipe_collator\data\seed.json`. That file stays on your machine (it is gitignored, because it holds text copied from recipe sites)
 3. Import never overwrites: running it again skips recipes that already exist, so notes and ratings are safe
 
 ## Later
@@ -43,7 +43,8 @@ The Worker holds no secrets. It only answers signed-in users whose email is in `
 - **People**: account menu > **Admin**. Add an address, then press **Invite** to email them a sign-in link (or tell them to sign in themselves), or approve them when they ask from the sign-in screen. An invitee types their address once when they open the link, because their device did not send it. Block keeps someone out and stops them asking again. Nobody can remove their own access, so an admin cannot lock themselves out
 - **Another admin**: add them from the Admin page, then add `admin` = `true` (boolean) to their `allowed` document in the console
 - **Email links not arriving**: check spam, then the 5-a-day Spark limit (the app says so when it is hit). Google sign-in always works for Google accounts
-- **Back up**: account menu > **Export backup (JSON)**. The same file can be imported back
+- **Back up**: Admin > Backup > **Export backup (JSON)**. The same file can be imported back from there
+- **Missing methods and photos**: Admin > Fill in missing > **Fetch all missing**. It runs in your tab at one fetch every 3 seconds (the Worker allows 20 a minute), so keep the tab open. Recipes whose only link is Instagram or Facebook, or that have no link, need adding by hand
 - **Deploying a change to the site**: push to `main`, and bump `VERSION` in `sw.js` so phones pick up the new shell
 - **Changing the rules**: edit `firestore.rules`, run the tests (`tests/rules.test.mjs`, see its header), then paste into the console
 - **Known Google trap**: Google deletes an OAuth client after about 5 months without a fresh Google sign-in, even if the app is in daily use (Firebase keeps you signed in with its own tokens). If you get an 'inactive OAuth client' email, sign out and back in once

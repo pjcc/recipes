@@ -40,6 +40,7 @@
             <input type="email" id="email-input" autocomplete="email" inputmode="email" placeholder="you@example.com" enterkeyhint="send" required>
             <button type="submit" class="btn btn-primary">Send link</button>
           </div>
+          <p class="hint">No password needed. If the email has not arrived in a minute or two, check your spam or junk folder.</p>
         </form>
         <p class="gate-text gate-sent" id="email-sent" role="status" hidden></p>
         <p class="gate-error" id="signin-error" role="alert"></p>
@@ -141,13 +142,13 @@
     <p class="menu-email" id="menu-email"></p>
     <div class="menu-actions">
       <a class="btn" id="admin-link" href="#/admin" hidden>Admin<span class="badge" id="admin-badge" hidden></span></a>
-      <button type="button" class="btn" id="export-btn">Export backup (JSON)</button>
-      <label class="btn file-btn">Import recipes (JSON)<input type="file" id="import-file" accept="application/json,.json" class="visually-hidden"></label>
       <button type="button" class="btn" id="signout-btn">Sign out</button>
     </div>
     <details class="inspiration" id="inspiration" hidden>
-      <summary>Where we find recipes</summary>
-      <ul id="inspiration-list"></ul>
+      <summary>Sources</summary>
+      <ul class="source-list" id="inspiration-list"></ul>
+      <p class="source-sub" id="sites-head" hidden>Sites your recipes come from</p>
+      <ul class="source-list" id="sites-list"></ul>
     </details>
     <form method="dialog"><button class="btn btn-quiet" autofocus>Close</button></form>
   </dialog>

@@ -185,5 +185,39 @@ export function cleanRecipe(r) {
   };
 }
 
+// A picture for recipes with no photo. The dish type in the name wins (a leek
+// pie is a pie), then the first main ingredient that has an emoji
+const DISH_EMOJI = [
+  [/\b(?:cake|brownies?|traybake|cheesecake)\b/, '🍰'], [/\b(?:cookies?|biscuits?)\b/, '🍪'], [/\b(?:muffins?|cupcakes?)\b/, '🧁'],
+  [/\b(?:danish|croissants?|pastr(?:y|ies)|puffs?)\b/, '🥐'], [/\bpies?\b|\btarts?\b|\bquiche\b/, '🥧'], [/\bpizzas?\b/, '🍕'],
+  [/\b(?:soup|chowder|broth)\b/, '🍲'], [/\b(?:curry|daal|dal|dhal|korma|masala|tikka)\b/, '🍛'], [/\b(?:stew|chilli con|casserole|tagine|pisto|ratatouille)\b/, '🥘'],
+  [/\b(?:salad|slaw|coleslaw)\b/, '🥗'], [/\b(?:pasta|spaghetti|penne|linguine|bucatini|lasagne|macaroni|gnocchi|shells|orzo)\b/, '🍝'],
+  [/\b(?:noodles?|ramen|chow mein|pad thai|udon)\b/, '🍜'], [/\b(?:risotto|rice|paella|biryani|pilaf)\b/, '🍚'], [/\b(?:burgers?)\b/, '🍔'],
+  [/\b(?:wraps?|burritos?|fajitas?)\b/, '🌯'], [/\b(?:tacos?)\b/, '🌮'], [/\b(?:bread|loaf|focaccia|toast)\b/, '🍞'], [/\b(?:pancakes?|crepes?)\b/, '🥞'],
+  [/\b(?:pesto)\b/, '🌿'], [/\b(?:smoothie|shake)\b/, '🥤'], [/\b(?:dumplings?|gyoza)\b/, '🥟'], [/\b(?:sandwich|toastie)\b/, '🥪'],
+];
+const INGREDIENT_EMOJI = [
+  [/\b(?:avocado)/, '🥑'], [/\blemon/, '🍋'], [/\blime/, '🍋'], [/\bgarlic/, '🧄'], [/\b(?:cherry )?tomato/, '🍅'], [/\bcarrot/, '🥕'],
+  [/\bbroccoli|romanesco|cauliflower/, '🥦'], [/\bmushroom/, '🍄'], [/\bsweet potato/, '🍠'], [/\bpotato/, '🥔'], [/\bchill?i/, '🌶️'],
+  [/\b(?:pepper|capsicum)/, '🫑'], [/\bcucumber/, '🥒'], [/\b(?:onion|shallot|leek|spring onion)/, '🧅'], [/\b(?:aubergine|eggplant)/, '🍆'],
+  [/\b(?:corn|sweetcorn)/, '🌽'], [/\b(?:cabbage|kale|spinach|pak choi|bok choy|lettuce|chard|greens)/, '🥬'],
+  [/\b(?:beans?|chickpea|lentil|borlotti)/, '🫘'], [/\bpeas?\b/, '🫛'], [/\b(?:basil|parsley|coriander|mint|herb|artichoke)/, '🌿'],
+  [/\b(?:blueberr)/, '🫐'], [/\bstrawberr/, '🍓'], [/\bcherr/, '🍒'], [/\bapple/, '🍎'], [/\bbanana/, '🍌'], [/\b(?:orange|clementine|satsuma)/, '🍊'],
+  [/\bpeach|apricot/, '🍑'], [/\bcoconut/, '🥥'], [/\bchocolate|cocoa/, '🍫'], [/\b(?:ginger)/, '🫚'],
+  [/\b(?:cheese|feta|halloumi|mozzarella|parmesan|cheddar|ricotta|mascarpone|paneer)/, '🧀'], [/\beggs?\b/, '🥚'],
+  [/\b(?:chicken|quorn chicken|turkey)/, '🍗'], [/\b(?:tuna|salmon|cod|fish|mackerel)/, '🐟'], [/\b(?:prawn|shrimp)/, '🦐'],
+  [/\b(?:tofu|tempeh)/, '🍱'], [/\b(?:mince|beef|steak|lamb|pork|sausage)/, '🥩'], [/\b(?:nuts?|peanut|cashew|walnut|almond|pecan)/, '🥜'],
+  [/\b(?:rice)/, '🍚'], [/\b(?:pasta|spaghetti|noodle)/, '🍝'], [/\bhoney/, '🍯'], [/\bpuff pastry|pastry/, '🥐'],
+];
+export function dishEmoji(r) {
+  const name = String((r && r.name) || '').toLowerCase();
+  for (const [re, e] of DISH_EMOJI) if (re.test(name)) return e;
+  for (const t of [...((r && r.tags) || []), name]) {
+    const s = String(t).toLowerCase();
+    for (const [re, e] of INGREDIENT_EMOJI) if (re.test(s)) return e;
+  }
+  return '🍽️';
+}
+
 export const slug = (s) => tokens(s).join('-').slice(0, 60) || 'recipe';
 export const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
