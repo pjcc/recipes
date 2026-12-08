@@ -7,9 +7,11 @@ The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works of
 - **Add a recipe** from a link (keeps the ingredients and steps, drops the life story) or by hand. Blog posts with no recipe markup still work when they use an 'Ingredients' list and a 'Method' or 'Directions' heading
 - **Photos**: a recipe's photo comes from its page; failing that, an openly licensed photo is found by name (Openverse, searched from the browser) and credited under the title; failing that, the card shows an emoji for the dish or its main ingredient
 - **Fill in missing** (Admin): one pass that fetches every missing method and photo it can, without replacing anything already filled in
-- **Your notes** on every recipe: cooked, 1-5 stars, make again (yes/maybe/no), free-text notes
+- **Your notes** on every recipe: cooked, 1-5 stars, a make again tick, free-text notes
 - **Ingredient type-ahead** from ~540 common UK ingredients, showing how many of your recipes already use each one. Regional names match each other (coriander/cilantro, courgette/zucchini, aubergine/eggplant, pepper/capsicum, prawns/shrimp...)
 - **Units switch** on each recipe: as written, metric, or US cups, including oven temperatures
+- **Serves slider**: scale the ingredients from 1 to 10 people (or more if the recipe makes more); the method is never changed
+- **Tick off** ingredients and method steps as you go (not saved)
 - Ingredient checklist while cooking, and a 'keep screen on' button
 
 Sign-in is Google or an emailed sign-in link (for non-Google addresses), limited to approved emails. People without access can ask for it from the sign-in screen. Admins manage who gets in from the **Admin** page in the account menu, which also shows recipe stats, a recipe fetcher check and links to the consoles. Setup: [SETUP.md](SETUP.md).

@@ -38,3 +38,5 @@
 - Email mocks shown locally; access-request notifications need a channel choice from Piers (Apps Script email, ntfy push, or Cloudflare Email Routing)
 - PR #4 merged and the Worker deployed. The first Fill in missing run found Openverse throttling the Worker, and a bug: a busy photo search threw away the method fetched a moment before. PR #5 (`fix/photo-search-in-browser`) searches Openverse from the browser and always saves what was fetched
 - The email sign-in form now says to check spam or junk. Sign-up notifications: Piers is happy with the Admin badge, so none were built
+- PR #5 merged
+- PR #6 (`feat/serves-slider-checks`): serves slider that scales ingredient quantities (counts, fractions, ranges, grams rounded; per-item sizes such as '2 x 400g tins' left alone), Make again as a tick beside the stars (old 'maybe'/'no' answers show unticked), tick boxes on method steps. Service worker now revalidates its own files (`cache: 'no-cache'`), after a stale `units.js` from the HTTP cache beside a new `app.js` stopped the app loading

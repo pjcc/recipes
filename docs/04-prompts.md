@@ -137,3 +137,32 @@ New prompts are added at the end as they come in.
 ### 19:01 UTC (sent mid-task)
 
 > /ide
+
+### 19:06 UTC
+
+> never mind compact for now
+>
+> how long will a logged in user remnaing logged in? i want it to be month+ - given i can block a user anyway
+> add a 'serves #' slider, eg. 1-10. keep the initial amount eg. 6 selected. moving it should adjust quantities
+>
+> move 'make again' up next to rating stars as a simple checkbox
+
+### 19:07 UTC (sent mid-task)
+
+> add checkboxes to method steps for if user wants to mark each off
+
+### 19:07 UTC (sent mid-task)
+
+> merge anything remaining when all done
+
+### 19:10 UTC (sent mid-task)
+
+> [Image #12] remove the left arrow, doesn't add much. move the tag eg. 'from websites' to next to the source line [Image #13]
+>
+> add a divider below tags and above cooked/not tried etc to differentiate
+>
+> allow adding/editing tags - add a plus icon after the last one that opens a modal with reasonable, simple options. add an edit icon that allows each tag to be edited (name, colour, etc)
+
+### 19:10 UTC (sent mid-task)
+
+> merge all when done
