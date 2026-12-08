@@ -10,17 +10,17 @@ The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works of
 - **Units switch** on each recipe: as written, metric, or US cups, including oven temperatures
 - Ingredient checklist while cooking, and a 'keep screen on' button
 
-Sign-in is Google, limited to approved emails. Setup: [SETUP.md](SETUP.md).
+Sign-in is Google or an emailed sign-in link (for non-Google addresses), limited to approved emails. People without access can ask for it from the sign-in screen. Admins manage who gets in from the **Admin** page in the account menu, which also shows recipe stats, a recipe fetcher check and links to the consoles. Setup: [SETUP.md](SETUP.md).
 
 ## How it fits together
 
 | Part | What | Deploys |
 |---|---|---|
 | `index.html`, `app.js`, `lib.js`, `units.js`, `ingredients.js`, `synonyms.js`, `styles.css`, `sw.js` | Static app, no build step | GitHub Pages on push to `main` |
-| `firestore.rules` | **The access control.** Approved emails only, validates every field | Paste into Firebase console |
+| `firestore.rules` | **The access control.** Approved emails only, validates every field, admin-only people management | Paste into Firebase console |
 | `worker/` | Cloudflare Worker that fetches and parses recipe pages | `npx wrangler deploy` |
 | `tools/` | Spreadsheet -> seed JSON, seed scraper, icon generator, logic tests | Local only |
-| `tests/rules.test.mjs` | 41 emulator tests of the rules | Local only |
+| `tests/rules.test.mjs` | 79 emulator tests of the rules (how to run: see its header) | Local only |
 | `docs/` | Original brief, plan, security review, progress log | - |
 
 ## Local development
