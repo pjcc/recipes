@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji } from '../lib.js';
 import { tidyLine, tidyServings, guessTag, parseRecipes } from '../worker/src/parse.js';
+import { photoSearchUrl, pickPhoto } from '../worker/src/photo.js';
 
 const seed = JSON.parse(await readFile(process.argv[2] || 'data/seed.json', 'utf8'));
 const R = seed.recipes;
@@ -73,4 +74,15 @@ for (const bomb of ['<p'.repeat(1500000), '<!--'.repeat(700000), 'Ingredients\n'
   const t0 = Date.now(); parseRecipes(bomb, 'https://x.example/');
   assert.ok(Date.now() - t0 < 2000, `hostile page took ${Date.now() - t0} ms`);
 }
+// Photo matcher: a loose search result is used only when its title fits the name
+assert.equal(photoSearchUrl('The best easy recipe'), '', 'no usable words, no search');
+assert.match(photoSearchUrl('Basil pesto'), /q=basil%20pesto&/);
+const ov = { results: [
+  { title: 'Sunset over a lake', url: 'https://img.example/lake.jpg', foreign_landing_url: 'https://flickr.example/1', creator: 'A', license: 'by', license_version: '2.0' },
+  { title: 'Homemade basil pesto', url: 'https://img.example/pesto.jpg', foreign_landing_url: 'https://flickr.example/2', creator: 'Jo  Cook', license: 'by-sa', license_version: '2.0' },
+  { title: 'Basil pesto', url: 'http://img.example/insecure.jpg', foreign_landing_url: 'https://flickr.example/3', creator: 'B', license: 'cc0', license_version: '1.0' },
+] };
+assert.deepEqual(pickPhoto(ov, 'Basil pesto'), { image: 'https://img.example/pesto.jpg', credit: { label: 'Photo: Jo Cook (CC BY-SA 2.0)', url: 'https://flickr.example/2' } });
+assert.equal(pickPhoto(ov, 'Chicken and apricots'), null, 'no title overlap, no photo');
+assert.equal(pickPhoto({ results: [{ ...ov.results[2], url: 'https://img.example/pd.jpg' }] }, 'Basil pesto').credit.label, 'Photo: B (public domain)');
 console.log('all assertions passed');

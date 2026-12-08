@@ -9,6 +9,7 @@
 // One allowlist (Firestore), no secrets here.
 
 import { parseRecipes, pageMeta } from './parse.js';
+import { photoSearchUrl, pickPhoto } from './photo.js';
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
@@ -82,35 +83,16 @@ export default {
 // Openverse: openly licensed photos (Flickr, Wikimedia and others), no key needed.
 // Its search is loose ('artichoke pesto' also returns a photo titled 'tingting at
 // google'), so only a result whose title shares most of the name's words is used
-const STOPWORDS = new Set(['and', 'with', 'the', 'for', 'from', 'recipe', 'easy', 'best', 'quick', 'simple', 'homemade', 'new', 'old', 'my', 'mum', 'mums', 'style']);
-const words = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .split(/[^a-z]+/).filter((w) => w.length > 2 && !STOPWORDS.has(w)).map((w) => w.replace(/(?:es|s)$/, ''));
-
 export async function findPhoto(q) {
-  const want = [...new Set(words(q))];
-  if (!want.length) return null;
-  const api = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(want.join(' '))}&page_size=20&mature=false`;
+  const api = photoSearchUrl(q);
+  if (!api) return null;
   const res = await fetch(api, {
     headers: { 'User-Agent': UA, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
     cf: { cacheTtl: 86400, cacheEverything: true },
   });
   if (!res.ok) { const e = new Error('openverse'); e.status = res.status; throw e; }
-  const data = await res.json();
-  let best = null, bestScore = 0;
-  for (const r of (data && Array.isArray(data.results) ? data.results : [])) {
-    const img = typeof r.url === 'string' && r.url.startsWith('https://') && r.url.length <= 1000 ? r.url : '';
-    const page = typeof r.foreign_landing_url === 'string' && /^https?:\/\//.test(r.foreign_landing_url) ? r.foreign_landing_url.slice(0, 1000) : '';
-    if (!img || !page) continue;
-    const have = new Set(words(r.title));
-    const score = want.filter((w) => have.has(w)).length / want.length;
-    if (score > bestScore) { best = { r, img, page }; bestScore = score; }
-  }
-  // Most of the name's words, and always at least one
-  if (!best || bestScore < (want.length <= 2 ? 0.5 : 0.6)) return null;
-  const lic = `CC ${String(best.r.license || '').toUpperCase()} ${best.r.license_version || ''}`.replace(/CC PDM|CC CC0/, 'public domain').trim();
-  const by = String(best.r.creator || 'unknown').replace(/\s+/g, ' ').slice(0, 40);
-  return { image: best.img, credit: { label: `Photo: ${by} (${lic})`.slice(0, 80), url: best.page } };
+  return pickPhoto(await res.json(), q);
 }
 
 function fail(message) {

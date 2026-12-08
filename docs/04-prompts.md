@@ -133,3 +133,7 @@ New prompts are added at the end as they come in.
 > i will fire the email later
 >
 > update - anything you've learnt about my prefs, memory for compacting, brain, etc. then run compact
+
+### 19:01 UTC (sent mid-task)
+
+> /ide
