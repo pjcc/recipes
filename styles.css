@@ -105,6 +105,7 @@ body:not([data-state=boot], [data-state=signin], [data-state=denied], [data-stat
 .gate-or { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; margin-block: 1.25rem; }
 .gate-or::before, .gate-or::after { content: ''; flex: 1; border-block-start: 1px solid var(--line); }
 .email-form { text-align: start; }
+.email-form .hint { margin-block-start: .5rem; font-size: .82rem; }
 .email-row { display: flex; gap: .5rem; }
 .email-row input { flex: 1; min-inline-size: 0; inline-size: auto; padding: .55rem .75rem; border-radius: var(--radius-ctl); border: 1px solid var(--line); background: var(--card); }
 .gate-sent { margin-block: 1rem 0; color: var(--ink); }

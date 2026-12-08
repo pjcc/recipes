@@ -1179,7 +1179,7 @@ $('#email-form').addEventListener('submit', async (e) => {
     await store.sendLink(email);
     e.currentTarget.hidden = true;
     $('#email-sent').hidden = false;
-    $('#email-sent').textContent = `Sign-in link sent to ${email}. Open it on this device. It can take a minute, and may land in spam.`;
+    $('#email-sent').textContent = `Sign-in link sent to ${email}. Open it on this device. Not there in a minute or two? Check your spam or junk folder.`;
   } catch (err) {
     $('#signin-error').textContent = err && err.code === 'auth/quota-exceeded'
       ? 'Too many sign-in emails today. Try again tomorrow, or use Google.'

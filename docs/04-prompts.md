@@ -1,6 +1,6 @@
 # Prompts
 
-Every prompt Piers has given for this project, verbatim and in order, including messages sent while Claude was mid-task. Email addresses are replaced with placeholders because the repo is public, and to-do lists of Claude's that were pasted back are marked rather than repeated. `[Image #n]` marks a screenshot that was attached. The first prompt is also in [00-initial-prompt.md](00-initial-prompt.md).
+Every prompt Piers has given for this project, verbatim and in order, including messages sent while Claude was mid-task. Email addresses are replaced with [email] because the repo is public, and to-do lists of Claude's that were pasted back are marked rather than repeated. `[Image #n]` marks a screenshot that was attached. The first prompt is also in [00-initial-prompt.md](00-initial-prompt.md).
 
 New prompts are added at the end as they come in.
 
@@ -50,9 +50,9 @@ New prompts are added at the end as they come in.
 >
 > [Image #4] on desktop this is a bit jumbled - you also can't scroll left-right on the line with All, Pesto, From websites etc
 >
-> i want to add [Amy's email] but obviously that's not a google account - can you allow other emails to be input? maybe they then get a 'magic sign in link' or something? simplest but still secure solution
+> i want to add [email] but obviously that's not a google account - can you allow other emails to be input? maybe they then get a 'magic sign in link' or something? simplest but still secure solution
 >
-> give my gmail ([Piers's Gmail]) an admin section for adding/approving/blocking users - and anything else worthwhile to surface to config etc
+> give my gmail ([email]) an admin section for adding/approving/blocking users - and anything else worthwhile to surface to config etc
 
 ### 17:53 UTC (sent mid-task)
 
@@ -120,3 +120,16 @@ New prompts are added at the end as they come in.
 ### 18:38 UTC (sent mid-task)
 
 > can you save all the prompts i've put in to docs as well as the initial prompt.md - and any future inclucing this one, going fwd
+
+### 18:53 UTC
+
+> add a small message when someone adds their email to the page, telling them they might need to check spam
+>
+> notification dot is fine for new users - doubtful many or any will. emails look fine
+> then do all this:
+>
+> [pasted back Claude's own to-do list]
+>
+> i will fire the email later
+>
+> update - anything you've learnt about my prefs, memory for compacting, brain, etc. then run compact
