@@ -1,8 +1,13 @@
-// Firestore rules tests. From a folder with firebase-tools@13, @firebase/rules-unit-testing and firebase installed:
-//   npx firebase emulators:exec --only firestore --project demo-recipes --config <repo>/tests/firebase.json "node <repo>/tests/rules.test.mjs"
+// Firestore rules tests (79 cases). The emulator refuses a rules file outside its
+// project folder and Node resolves packages from the test file's folder, so run
+// from a scratch folder that has firebase-tools@13, @firebase/rules-unit-testing
+// and firebase installed, with copies laid out as firestore.rules and tests/:
+//   cp <repo>/firestore.rules . && mkdir -p tests && cp <repo>/tests/rules.test.mjs tests/
+//   sed 's#\.\./firestore#firestore#' <repo>/tests/firebase.json > firebase.json
+//   npx firebase emulators:exec --only firestore --project demo-recipes --config firebase.json "node tests/rules.test.mjs"
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-recipes',
@@ -12,6 +17,11 @@ const env = await initializeTestEnvironment({
 await env.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.firestore();
   await setDoc(doc(db, 'allowed/ann@example.com'), {});
+  await setDoc(doc(db, 'allowed/admin@example.com'), { name: 'Admin', admin: true });
+  await setDoc(doc(db, 'allowed/bob@example.com'), { name: 'Bob' });
+  await setDoc(doc(db, 'requests/blk@example.com'), { name: '', status: 'blocked', createdAt: new Date(0) });
+  await setDoc(doc(db, 'requests/pend@example.com'), { name: 'Pen', status: 'pending', createdAt: new Date(0) });
+  await setDoc(doc(db, 'requests/appr@example.com'), { name: 'Ap', status: 'pending', createdAt: new Date(0) });
   await setDoc(doc(db, 'recipes/r1'), { name: 'Soup', createdAt: new Date(0), updatedAt: new Date(0), updatedBy: 'ann@example.com', notes: '' });
 });
 
@@ -21,6 +31,12 @@ const annUpper = as('Ann@Example.com');
 const annUnverified = as('ann@example.com', false);
 const eve = as('eve@example.com');
 const anon = env.unauthenticatedContext().firestore();
+const admin = as('admin@example.com');
+const adminUnverified = as('admin@example.com', false);
+const blk = as('blk@example.com');
+const ts = serverTimestamp;
+const person = (extra = {}) => ({ name: 'New', addedBy: 'admin@example.com', addedAt: ts(), ...extra });
+const ask = (extra = {}) => ({ name: 'Eve', status: 'pending', createdAt: ts(), ...extra });
 
 const valid = (email = 'ann@example.com', extra = {}) => ({
   name: 'Toast', category: 'Added', tags: ['Bread'], ingredients: ['1 slice bread'], steps: ['Toast it'],
@@ -72,6 +88,48 @@ const cases = [
   ['cannot write other meta docs', () => assertFails(setDoc(doc(ann, 'meta/config'), { items: [] }))],
   ['unapproved cannot read meta', () => assertFails(getDoc(doc(eve, 'meta/inspiration')))],
   ['approved can delete', () => assertSucceeds(deleteDoc(doc(ann, 'recipes/toast')))],
+
+  // Admin: allowlist
+  ['admin can list allowlist', () => assertSucceeds(getDocs(collection(admin, 'allowed')))],
+  ['admin can get someone else\'s allowed doc', () => assertSucceeds(getDoc(doc(admin, 'allowed/ann@example.com')))],
+  ['unverified admin cannot list allowlist', () => assertFails(getDocs(collection(adminUnverified, 'allowed')))],
+  ['admin can add a person', () => assertSucceeds(setDoc(doc(admin, 'allowed/new@example.com'), person()))],
+  ['admin cannot grant admin from the app', () => assertFails(setDoc(doc(admin, 'allowed/n2@example.com'), person({ admin: true })))],
+  ['admin cannot add mixed-case id', () => assertFails(setDoc(doc(admin, 'allowed/N3@example.com'), person()))],
+  ['admin cannot add non-email id', () => assertFails(setDoc(doc(admin, 'allowed/not-an-email'), person()))],
+  ['admin cannot spoof addedBy', () => assertFails(setDoc(doc(admin, 'allowed/n4@example.com'), person({ addedBy: 'ann@example.com' })))],
+  ['admin cannot client-date addedAt', () => assertFails(setDoc(doc(admin, 'allowed/n5@example.com'), person({ addedAt: new Date(0) })))],
+  ['admin cannot edit an allowed doc', () => assertFails(updateDoc(doc(admin, 'allowed/bob@example.com'), { admin: true }))],
+  ['admin cannot remove self', () => assertFails(deleteDoc(doc(admin, 'allowed/admin@example.com')))],
+  ['non-admin cannot remove people', () => assertFails(deleteDoc(doc(ann, 'allowed/bob@example.com')))],
+  ['admin can remove someone', () => assertSucceeds(deleteDoc(doc(admin, 'allowed/bob@example.com')))],
+  ['removed person loses access', () => assertFails(getDocs(collection(as('bob@example.com'), 'recipes')))],
+
+  // Access requests
+  ['stranger can ask for access', () => assertSucceeds(setDoc(doc(eve, 'requests/eve@example.com'), ask()))],
+  ['stranger can read own request', () => assertSucceeds(getDoc(doc(eve, 'requests/eve@example.com')))],
+  ['stranger cannot change own request', () => assertFails(updateDoc(doc(eve, 'requests/eve@example.com'), { name: 'Evil' }))],
+  ['stranger cannot ask for someone else', () => assertFails(setDoc(doc(eve, 'requests/zed@example.com'), ask()))],
+  ['stranger cannot self-approve status', () => assertFails(setDoc(doc(as('sam@example.com'), 'requests/sam@example.com'), ask({ status: 'approved' })))],
+  ['unverified cannot ask', () => assertFails(setDoc(doc(as('uv@example.com', false), 'requests/uv@example.com'), ask()))],
+  ['request rejects extra fields', () => assertFails(setDoc(doc(as('xf@example.com'), 'requests/xf@example.com'), ask({ admin: true })))],
+  ['blocked person cannot ask again', () => assertFails(setDoc(doc(blk, 'requests/blk@example.com'), ask()))],
+  ['blocked person still has no access', () => assertFails(getDocs(collection(blk, 'recipes')))],
+  ['stranger cannot list requests', () => assertFails(getDocs(collection(eve, 'requests')))],
+  ['non-admin cannot list requests', () => assertFails(getDocs(collection(ann, 'requests')))],
+  ['admin can list requests', () => assertSucceeds(getDocs(collection(admin, 'requests')))],
+  ['admin approves in one batch', () => { const b = writeBatch(admin); b.set(doc(admin, 'allowed/appr@example.com'), person({ name: 'Ap' })); b.delete(doc(admin, 'requests/appr@example.com')); return assertSucceeds(b.commit()); }],
+  ['approved request gives access', () => assertSucceeds(getDocs(collection(as('appr@example.com'), 'recipes')))],
+  ['admin can block a pending request', () => assertSucceeds(updateDoc(doc(admin, 'requests/pend@example.com'), { status: 'blocked', decidedBy: 'admin@example.com', decidedAt: ts() }))],
+  ['block cannot rename', () => assertFails(updateDoc(doc(admin, 'requests/pend@example.com'), { name: 'X', status: 'blocked', decidedBy: 'admin@example.com', decidedAt: ts() }))],
+  ['block cannot spoof decidedBy', () => assertFails(updateDoc(doc(admin, 'requests/pend@example.com'), { status: 'blocked', decidedBy: 'ann@example.com', decidedAt: ts() }))],
+  ['non-admin cannot block', () => assertFails(updateDoc(doc(ann, 'requests/eve@example.com'), { status: 'blocked', decidedBy: 'ann@example.com', decidedAt: ts() }))],
+  ['admin can pre-block an address', () => assertSucceeds(setDoc(doc(admin, 'requests/spam@example.com'), { name: '', status: 'blocked', createdAt: ts(), decidedBy: 'admin@example.com', decidedAt: ts() }))],
+  ['admin cannot create a pending request for others', () => assertFails(setDoc(doc(admin, 'requests/p2@example.com'), { name: '', status: 'pending', createdAt: ts(), decidedBy: 'admin@example.com', decidedAt: ts() }))],
+  ['admin cannot block self', () => assertFails(setDoc(doc(admin, 'requests/admin@example.com'), { name: '', status: 'blocked', createdAt: ts(), decidedBy: 'admin@example.com', decidedAt: ts() }))],
+  ['non-admin cannot unblock', () => assertFails(deleteDoc(doc(ann, 'requests/blk@example.com')))],
+  ['admin can unblock', () => assertSucceeds(deleteDoc(doc(admin, 'requests/blk@example.com')))],
+  ['unblocked person can ask again', () => assertSucceeds(setDoc(doc(blk, 'requests/blk@example.com'), ask({ name: '' })))],
 ];
 
 let failed = 0;

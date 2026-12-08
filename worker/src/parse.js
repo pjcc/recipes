@@ -179,7 +179,29 @@ function jsonLdBlocks(html) {
   return out;
 }
 
+// Recipe plugins (WP Recipe Maker and friends) wrap each ingredient's note in
+// brackets that start with a comma, nest them, and point at the site's own
+// numbered notes, which are not kept: '(, thinly sliced (Note 1))', '((sub Hoisin))'
+export function tidyLine(line) {
+  let s = String(line || '');
+  let prev;
+  do { prev = s; s = s.replace(/\s*\(\s*(?:see\s+)?notes?\s*\d+[^()]*\)/gi, ''); } while (s !== prev);
+  do { prev = s; s = s.replace(/\(\s*\(([^()]*)\)\s*\)/g, '($1)'); } while (s !== prev);
+  s = s.replace(/\(\s*[,;]\s*/g, '(').replace(/\(\s*\)/g, '').replace(/\s+([,.)])/g, '$1');
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+export const tidyServings = (v) => String(v || '').replace(/(\d)\s*([-–])\s*(\d)/g, '$1$2$3').trim();
+
 export function parseRecipes(html, base) {
+  return parseRaw(html, base).map((r) => ({
+    ...r,
+    ingredients: r.ingredients.map(tidyLine).filter(Boolean),
+    steps: r.steps.map(tidyLine).filter(Boolean),
+    servings: tidyServings(r.servings),
+  }));
+}
+
+function parseRaw(html, base) {
   const found = [];
   for (const block of jsonLdBlocks(html)) {
     let data;
@@ -205,7 +227,10 @@ export function parseRecipes(html, base) {
 const UNITS = 'cups?|c|tbsps?|tablespoons?|tsps?|teaspoons?|g|grams?|kg|kilos?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|oz|ounces?|lbs?|pounds?|pinch(?:es)?|handfuls?|cloves?|tins?|cans?|packs?|packets?|bunch(?:es)?|sprigs?|slices?|pieces?|sticks?|heaped|level|large|medium|small|x';
 export function guessTag(line) {
   let s = clean(line).toLowerCase();
-  s = s.replace(/\([^)]*\)/g, ' ').split(/[,;]| - | or /)[0];
+  // Drop bracketed notes, innermost first, so nested ones leave no stray ')'
+  let prev;
+  do { prev = s; s = s.replace(/\([^()]*\)/g, ' '); } while (s !== prev);
+  s = s.replace(/[()]/g, ' ').split(/[,;]| - | or /)[0];
   s = s.replace(/[\d¼½¾⅓⅔⅛\/.\-–]+/g, ' ');
   s = s.replace(new RegExp(`\\b(?:${UNITS})\\b\\.?`, 'g'), ' ');
   s = s.replace(/\b(?:of|a|an|about|approx|fresh(?:ly)?|finely|roughly|thinly|chopped|diced|sliced|minced|grated|crushed|peeled|to taste|optional|plus extra|for serving|drained|rinsed)\b/g, ' ');
