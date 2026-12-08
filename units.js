@@ -130,3 +130,53 @@ export function convertText(text, system) {
   });
   return out;
 }
+
+// ---- Scaling an ingredient line to a different number of servings
+// A line that starts with a weight or volume ('200g/7oz flour') has every
+// weight and volume scaled. A line that starts with a plain count ('2 x 400g
+// tins', '1 can (14 oz)') has only the count scaled: the sizes are per item.
+// Anything else ('Flour, 200g') has its weights and volumes scaled
+const LEAD_RE = new RegExp(String.raw`^(\s*)(${NUM})(?:(\s*(?:-|–|to)\s*)(${NUM}))?`);
+const SCALE_QTY_RE = new RegExp(String.raw`(${NUM})(?:(\s*(?:-|–|to)\s*)(${NUM}))?(\s*)(${UNIT_WORDS})(?![a-z])`, 'gi');
+
+function amount(n) {
+  if (n >= 10) return String(Math.round(n));
+  const whole = Math.floor(n + 0.0001);
+  const opts = [[0, ''], [0.125, '⅛'], [0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾'], [1, '']];
+  let best = opts[0];
+  for (const o of opts) if (Math.abs(n - whole - o[0]) < Math.abs(n - whole - best[0])) best = o;
+  const w = whole + (best[0] === 1 ? 1 : 0);
+  return (w ? String(w) : '') + best[1] || '⅛';
+}
+// Grams and millilitres read better as round numbers than as fractions
+function metricAmount(n) {
+  if (n >= 100) return String(round(n, 5));
+  if (n >= 10) return String(Math.round(n));
+  return String(Math.round(n * 10) / 10);
+}
+
+export function scaleText(text, factor) {
+  if (!text || !(factor > 0) || Math.abs(factor - 1) < 1e-9) return text;
+  const one = (s, metric) => {
+    const x = parseNum(s);
+    return isFinite(x) && x > 0 ? (metric ? metricAmount(x * factor) : amount(x * factor)) : s;
+  };
+  const lead = LEAD_RE.exec(text);
+  const startsWithUnit = lead && new RegExp(String.raw`^\s*(?:${NUM})(?:\s*(?:-|–|to)\s*(?:${NUM}))?\s*(?:${UNIT_WORDS})(?![a-z])`, 'i').test(text);
+  if (lead && !startsWithUnit) {
+    const [m, sp, a, dash, b] = lead;
+    return sp + one(a) + (b ? dash + one(b) : '') + text.slice(m.length);
+  }
+  return text.replace(SCALE_QTY_RE, (m, a, dash, b, gap, unit) => {
+    const metric = !!(unitOf(unit) && isMetric(unitOf(unit)));
+    return one(a, metric) + (b ? dash + one(b, metric) : '') + gap + unit;
+  });
+}
+
+// The number of servings a recipe states ('4', 'Serves 4-6', 'Makes 12'): the
+// first whole number, or 0 when there is none
+export function baseServings(text) {
+  const m = /(\d{1,3})/.exec(String(text || ''));
+  const n = m ? +m[1] : 0;
+  return n >= 1 && n <= 100 ? n : 0;
+}

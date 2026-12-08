@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji } from '../lib.js';
 import { tidyLine, tidyServings, guessTag, parseRecipes } from '../worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from '../worker/src/photo.js';
+import { scaleText, baseServings } from '../units.js';
 
 const seed = JSON.parse(await readFile(process.argv[2] || 'data/seed.json', 'utf8'));
 const R = seed.recipes;
@@ -85,4 +86,25 @@ const ov = { results: [
 assert.deepEqual(pickPhoto(ov, 'Basil pesto'), { image: 'https://img.example/pesto.jpg', credit: { label: 'Photo: Jo Cook (CC BY-SA 2.0)', url: 'https://flickr.example/2' } });
 assert.equal(pickPhoto(ov, 'Chicken and apricots'), null, 'no title overlap, no photo');
 assert.equal(pickPhoto({ results: [{ ...ov.results[2], url: 'https://img.example/pd.jpg' }] }, 'Basil pesto').credit.label, 'Photo: B (public domain)');
+// Serves slider: scaling ingredient lines
+const half = (x) => scaleText(x, 0.5), dbl = (x) => scaleText(x, 2);
+assert.equal(dbl('2 eggs'), '4 eggs');
+assert.equal(half('3 eggs'), '1½ eggs');
+assert.equal(dbl('1 1/2 tbsp olive oil'), '3 tbsp olive oil');
+assert.equal(dbl('½ tsp salt'), '1 tsp salt');
+assert.equal(dbl('2-3 cloves garlic'), '4-6 cloves garlic');
+assert.equal(dbl('200g/7oz plain flour'), '400g/14oz plain flour');
+assert.equal(scaleText('250g butter', 4 / 6), '165g butter');
+assert.equal(dbl('2 x 400g tins chopped tomatoes'), '4 x 400g tins chopped tomatoes', 'per-item size kept');
+assert.equal(dbl('1 can (14 oz) chickpeas'), '2 can (14 oz) chickpeas');
+assert.equal(dbl('Flour, 100g'), 'Flour, 200g');
+assert.equal(dbl('Salt and pepper'), 'Salt and pepper');
+assert.equal(dbl('Juice of 1 lemon'), 'Juice of 1 lemon', 'mid-line counts are left alone');
+assert.equal(scaleText('1 tsp chilli flakes', 1 / 6), '⅛ tsp chilli flakes');
+assert.equal(scaleText('2 eggs', 1), '2 eggs');
+assert.equal(baseServings('Serves 4-6'), 4);
+assert.equal(baseServings('Makes 12'), 12);
+assert.equal(baseServings('6'), 6);
+assert.equal(baseServings(''), 0);
+assert.equal(baseServings('a crowd'), 0);
 console.log('all assertions passed');
