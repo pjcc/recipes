@@ -36,3 +36,5 @@
 - PR #4 (`feat/fetch-all-photos-sources`): text fallback parser (the artichoke pesto blog post now parses), Worker `/photo` (Openverse), photo from a no-recipe page, Find a photo on recipes, Fill in missing on the Admin page, emoji thumbnails, Export/Import moved to Admin, menu 'Sources' with links and the sites recipes come from
 - Classifier blocked `wrangler deploy` this time (no explicit ask in the message): Piers deploys the Worker after merging
 - Email mocks shown locally; access-request notifications need a channel choice from Piers (Apps Script email, ntfy push, or Cloudflare Email Routing)
+- PR #4 merged and the Worker deployed. The first Fill in missing run found Openverse throttling the Worker, and a bug: a busy photo search threw away the method fetched a moment before. PR #5 (`fix/photo-search-in-browser`) searches Openverse from the browser and always saves what was fetched
+- The email sign-in form now says to check spam or junk. Sign-up notifications: Piers is happy with the Admin badge, so none were built
