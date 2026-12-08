@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -160,7 +160,7 @@ async function firebaseStore() {
     },
     saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
     async renameCategory(from, to) {
-      const ids = state.recipes.filter((r) => (r.category || 'Added') === from).map((r) => r.id);
+      const ids = state.recipes.filter((r) => (r.category || 'Other') === from).map((r) => r.id);
       for (let i = 0; i < ids.length; i += 400) {
         const b = F.writeBatch(db);
         for (const id of ids.slice(i, i + 400)) b.update(F.doc(col, id), { category: to, ...stamp() });
@@ -218,7 +218,7 @@ function demoStore() {
     async remove(id) { delete data.recipes[id]; save(); },
     async importMany(items) { for (const { id, data: d } of items) data.recipes[id] = { id, ...d, updatedAt: Date.now() }; save(); },
     async saveCategories(items) { data.categories = items; state.categories = items; save(); categoriesChanged(); },
-    async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Added') === from) r.category = to; save(); },
+    async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Other') === from) r.category = to; save(); },
     async idToken() { return ''; },
   };
 }
@@ -377,23 +377,30 @@ function renderCats() {
 }
 
 // ---------- Tags (recipe categories): order and colour are shared in meta/categories ----------
-const PALETTE = [['coral', 'Coral'], ['sky', 'Sky'], ['lilac', 'Lilac'], ['amber', 'Amber'], ['lemon', 'Lemon'], ['sage', 'Sage'], ['teal', 'Teal'], ['rose', 'Rose'], ['sand', 'Sand'], ['stone', 'Stone']];
-const DEFAULT_COLOURS = { 'From Mum': 'coral', 'From me': 'sky', 'From websites': 'lilac', 'Insta & Facebook': 'amber', 'Baking & desserts': 'lemon', Pesto: 'sage', Added: 'stone' };
-const isColour = (c) => PALETTE.some(([k]) => k === c);
-const catCounts = () => { const m = new Map(); for (const r of state.recipes) m.set(r.category || 'Added', (m.get(r.category || 'Added') || 0) + 1); return m; };
+// 20 ready-made colours, stored as hex; older saves used these names
+const PALETTE = [['coral', 'Coral', '#e9a3a0'], ['tomato', 'Tomato', '#e07a5f'], ['orange', 'Orange', '#f4a261'], ['amber', 'Amber', '#f1c07a'], ['lemon', 'Lemon', '#e5d07a'],
+  ['olive', 'Olive', '#b5c17a'], ['sage', 'Sage', '#9fcb98'], ['mint', 'Mint', '#b8e0c8'], ['teal', 'Teal', '#8fd1c9'], ['sky', 'Sky', '#9cc5e0'],
+  ['ocean', 'Ocean', '#5fa8d3'], ['indigo', 'Indigo', '#8e9be6'], ['lilac', 'Lilac', '#c6b4e3'], ['plum', 'Plum', '#b07fc0'], ['rose', 'Rose', '#e8a7c8'],
+  ['berry', 'Berry', '#d16b8f'], ['sand', 'Sand', '#d8b995'], ['cocoa', 'Cocoa', '#a98467'], ['slate', 'Slate', '#8d99ae'], ['stone', 'Stone', '#c5c8bd']];
+const HEX = /^#[0-9a-f]{6}$/;
+// A saved colour as hex: a hex as it is, an old palette name looked up, else stone
+const hexOf = (c) => { const v = String(c || '').toLowerCase(); return HEX.test(v) ? v : (PALETTE.find(([k]) => k === v) || PALETTE[19])[2]; };
+const DEFAULT_COLOURS = { 'From Mum': 'coral', 'From me': 'sky', 'From websites': 'lilac', 'Insta & Facebook': 'amber', 'Baking & desserts': 'lemon', Pesto: 'sage', Other: 'stone' };
+const catCounts = () => { const m = new Map(); for (const r of state.recipes) m.set(r.category || 'Other', (m.get(r.category || 'Other') || 0) + 1); return m; };
 
 // The saved tags in their order, then any a recipe uses that is not saved yet
 function catList() {
   const out = [], seen = new Set();
   for (const c of Array.isArray(state.categories) ? state.categories : []) {
-    const name = c && typeof c.name === 'string' ? c.name.trim().slice(0, LIMITS.category) : '';
+    let name = c && typeof c.name === 'string' ? c.name.trim().slice(0, LIMITS.category) : '';
+    if (name === 'Added') name = 'Other';
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    out.push({ name, colour: isColour(c.colour) ? c.colour : DEFAULT_COLOURS[name] || 'stone' });
+    out.push({ name, colour: hexOf(c.colour || DEFAULT_COLOURS[name]) });
   }
   for (const r of state.recipes) {
-    const name = r.category || 'Added';
-    if (!seen.has(name)) { seen.add(name); out.push({ name, colour: DEFAULT_COLOURS[name] || 'stone' }); }
+    const name = r.category || 'Other';
+    if (!seen.has(name)) { seen.add(name); out.push({ name, colour: hexOf(DEFAULT_COLOURS[name]) }); }
   }
   return out;
 }
@@ -403,7 +410,7 @@ function catList() {
 const catSheet = new CSSStyleSheet();
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, catSheet];
 function applyCatColours() {
-  catSheet.replaceSync(catList().map((c) => `[data-cat="${CSS.escape(c.name)}"] { --tab: var(--cat-${c.colour}); }`).join('\n'));
+  catSheet.replaceSync(catList().map((c) => `[data-cat="${CSS.escape(c.name)}"] { --tab: ${hexOf(c.colour)}; }`).join('\n'));
 }
 function categoriesChanged() {
   applyCatColours();
@@ -411,14 +418,40 @@ function categoriesChanged() {
   renderCats();
 }
 
+// 20 swatches, then a colour picker and a hex box for anything else. All three
+// stay in step, and the hex box always shows the colour that will be saved
 function tagSwatches(current) {
-  return h('fieldset', { class: 'swatches' }, h('legend', { class: 'label', text: 'Colour' }),
-    ...PALETTE.map(([k, label]) => {
-      const sw = h('label', { class: 'swatch', title: label },
-        h('input', { type: 'radio', name: 'tag-colour', value: k, checked: k === current, 'aria-label': label }));
-      sw.style.setProperty('--sw', `var(--cat-${k})`);
+  const cur = hexOf(current);
+  const picker = h('input', { type: 'color', id: 'tag-picker', value: cur, 'aria-label': 'Pick any colour' });
+  const hex = h('input', { type: 'text', id: 'tag-hex', value: cur, maxlength: '7', spellcheck: 'false', autocomplete: 'off', 'data-1p-ignore': true, 'aria-label': 'Colour as a hex code', pattern: '#[0-9a-fA-F]{6}' });
+  const radios = [];
+  const show = (v, from) => {
+    if (from !== 'picker') picker.value = v;
+    if (from !== 'hex') hex.value = v;
+    hex.setCustomValidity('');
+    for (const r of radios) r.checked = r.value === v;
+  };
+  const box = h('fieldset', { class: 'swatches' }, h('legend', { class: 'label', text: 'Colour' }),
+    ...PALETTE.map(([, label, v]) => {
+      const inp = h('input', { type: 'radio', name: 'tag-colour', value: v, checked: v === cur, 'aria-label': `${label} ${v}` });
+      inp.addEventListener('change', () => show(v, 'swatch'));
+      radios.push(inp);
+      const sw = h('label', { class: 'swatch', title: `${label} ${v}` }, inp);
+      sw.style.setProperty('--sw', v);
       return sw;
-    }));
+    }),
+    h('div', { class: 'hex-row' },
+      h('label', { class: 'picker-wrap', title: 'Pick any colour' }, picker, h('span', { text: 'Custom' })),
+      hex));
+  picker.addEventListener('input', () => show(picker.value.toLowerCase(), 'picker'));
+  hex.addEventListener('input', () => {
+    let v = hex.value.trim().toLowerCase();
+    if (v && v[0] !== '#') v = `#${v}`;
+    if (HEX.test(v)) show(v, 'hex');
+  });
+  show(cur);
+  box.value = () => { let v = hex.value.trim().toLowerCase(); if (v && v[0] !== '#') v = `#${v}`; return HEX.test(v) ? v : ''; };
+  return box;
 }
 
 // Add a tag (c null) or edit one: name, colour, and delete when nothing uses it
@@ -426,17 +459,18 @@ function tagForm(c) {
   const dlg = $('#tag-dlg');
   const counts = catCounts();
   const used = c ? counts.get(c.name) || 0 : 0;
-  const fixed = c && c.name === 'Added'; // the default for new recipes keeps its name
+  const fixed = c && c.name === 'Other'; // the default for new recipes keeps its name
   const taken = new Set(catList().map((x) => x.name.toLowerCase()));
-  const nextColour = PALETTE.map(([k]) => k).find((k) => !catList().some((x) => x.colour === k)) || 'stone';
+  const nextColour = PALETTE.map((p) => p[2]).find((v) => !catList().some((x) => hexOf(x.colour) === v)) || PALETTE[19][2];
   const name = h('input', { type: 'text', id: 'tag-name', maxlength: String(LIMITS.category), value: c ? c.name : '', required: true, autocomplete: 'off', 'data-1p-ignore': true, disabled: fixed });
   const err = h('p', { class: 'gate-error', role: 'alert' });
+  const swatches = tagSwatches(c ? c.colour : nextColour);
   const form = h('form', { class: 'tag-form', novalidate: true },
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: c ? 'Edit tag' : 'New tag' }),
     h('label', { class: 'field' }, h('span', { class: 'label', text: 'Name' }), name),
     fixed ? h('p', { class: 'hint', text: 'New recipes go here unless you pick a tag, so its name stays. Its colour can change.' }) : null,
     c && used ? h('p', { class: 'hint', text: `${used} recipe${used === 1 ? '' : 's'} use${used === 1 ? 's' : ''} this tag. Renaming moves them all.` }) : null,
-    tagSwatches(c ? c.colour : nextColour),
+    swatches,
     err,
     h('div', { class: 'dialog-buttons' },
       h('button', { type: 'submit', class: 'btn btn-primary', text: c ? 'Save' : 'Add tag' }),
@@ -450,7 +484,8 @@ function tagForm(c) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = fixed ? c.name : name.value.replace(/\s+/g, ' ').trim().slice(0, LIMITS.category);
-    const colour = form.querySelector('input[name=tag-colour]:checked')?.value || 'stone';
+    const colour = swatches.value();
+    if (!colour) { err.textContent = 'Use a hex colour like #9fcb98, or pick one.'; form.querySelector('#tag-hex').focus(); return; }
     if (!v) { err.textContent = 'Give the tag a name.'; name.focus(); return; }
     if ((!c || v.toLowerCase() !== c.name.toLowerCase()) && taken.has(v.toLowerCase())) { err.textContent = 'There is already a tag with that name.'; name.focus(); return; }
     const btn = form.querySelector('[type=submit]');
@@ -481,7 +516,7 @@ function tagList() {
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: 'Edit tags' }),
     h('ul', { class: 'tag-list' }, catList().map((c) => h('li', { dataset: { cat: c.name } },
       h('button', { type: 'button', class: 'tag-row-btn', 'aria-label': `Edit ${c.name}`, onclick: () => tagForm(c) },
-        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
+        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('code', { class: 'tag-hex', text: hexOf(c.colour) }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
     h('div', { class: 'dialog-buttons' },
       h('button', { type: 'button', class: 'btn', onclick: () => tagForm(null) }, icon('plus'), 'New tag'),
       h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', onclick: () => dlg.close() })));
@@ -503,19 +538,21 @@ function card(r, extra) {
     r.makeAgain === 'yes' ? h('span', { text: 'Make again' }) : null,
     extra || h('span', { class: 'card-tags', text: (r.tags || []).slice(0, 4).join(', ') }),
   ];
-  return h('li', {}, h('a', { class: 'card', href: `#/r/${encodeURIComponent(r.id)}`, dataset: { cat: r.category || 'Added', id: r.id } },
+  return h('li', {}, h('a', { class: 'card', href: `#/r/${encodeURIComponent(r.id)}`, dataset: { cat: r.category || 'Other', id: r.id } },
     thumb, h('div', {}, h('div', { class: 'card-name', text: r.name }), h('div', { class: 'card-meta' }, meta))));
 }
 
 function filteredList() {
   let list = searchRecipes(state.recipes, state.q);
-  if (state.cat) list = list.filter((r) => (r.category || 'Added') === state.cat);
+  if (state.cat) list = list.filter((r) => (r.category || 'Other') === state.cat);
   if (state.status.has('cooked')) list = list.filter((r) => r.cooked);
   if (state.status.has('untried')) list = list.filter((r) => !r.cooked);
   if (state.status.has('again')) list = list.filter((r) => r.makeAgain === 'yes');
   const time = (r) => (r.updatedAt && (r.updatedAt.toMillis ? r.updatedAt.toMillis() : r.updatedAt)) || 0;
   if (state.sort === 'rating') list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.name.localeCompare(b.name));
   if (state.sort === 'recent') list = [...list].sort((a, b) => time(b) - time(a));
+  const made = (r) => (r.createdAt && (r.createdAt.toMillis ? r.createdAt.toMillis() : r.createdAt)) || 0;
+  if (state.sort === 'added') list = [...list].sort((a, b) => made(b) - made(a) || a.name.localeCompare(b.name));
   return list;
 }
 
@@ -632,6 +669,44 @@ const finder = tagInput({
   get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true,
 });
 
+// Paste a list: split on commas, semicolons and new lines, strip amounts and
+// prep words ('200g pasta' -> 'Pasta'), use the usual name for known
+// ingredients, and skip any already chosen
+function bulkTerms(text) {
+  const out = [];
+  for (const part of String(text || '').split(/[,;\n\r\u2022]+/)) {
+    const raw = part.replace(/^\s*[-*\u2022\d.)]+\s+/, '').trim();
+    if (!raw) continue;
+    const t = guessTag(raw) || raw.slice(0, LIMITS.tag);
+    const name = canonicalOf(t) || t;
+    if (name && !out.some((x) => x.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  return out;
+}
+function bulkOpen(open) {
+  $('#bulk-box').hidden = !open;
+  $('#bulk-toggle').setAttribute('aria-expanded', String(open));
+  $('#bulk-toggle').hidden = open;
+  if (open) { $('#bulk-msg').textContent = ''; $('#bulk-text').focus(); }
+}
+$('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
+$('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#find-input').focus(); });
+$('#bulk-add').addEventListener('click', () => {
+  const terms = bulkTerms($('#bulk-text').value);
+  if (!terms.length) { $('#bulk-msg').textContent = 'Nothing to add yet.'; return; }
+  const have = new Set(state.findTags.map((t) => t.toLowerCase()));
+  const fresh = terms.filter((t) => !have.has(t.toLowerCase()));
+  const room = Math.max(0, LIMITS.tags - state.findTags.length);
+  state.findTags = [...state.findTags, ...fresh.slice(0, room)];
+  finder.renderTags();
+  renderFind();
+  const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
+  $('#bulk-text').value = '';
+  bulkOpen(false);
+  toast(`Added ${Math.min(fresh.length, room)} ingredient${Math.min(fresh.length, room) === 1 ? '' : 's'}` +
+    (skipped ? `, ${skipped} already there` : '') + (over ? `, ${over} over the limit of ${LIMITS.tags}` : ''));
+});
+
 function renderFind() {
   const quick = topTags(state.recipes, 14).filter((t) => !state.findTags.some((x) => x.toLowerCase() === t.name.toLowerCase()));
   $('#find-quick').replaceChildren(...quick.map((t) => h('button', {
@@ -668,7 +743,7 @@ function renderDetail(id) {
     el.replaceChildren(h('div', { class: 'd-body' }, h('p', { class: 'empty', text: state.recipes.length ? 'That recipe has gone. It may have been deleted.' : 'Loading…' })));
     return;
   }
-  el.dataset.cat = r.category || 'Added';
+  el.dataset.cat = r.category || 'Other';
   el.dataset.sig = sig(r);
   servesNow = 0;
   const facts = [
@@ -676,7 +751,7 @@ function renderDetail(id) {
     r.totalTime ? h('span', { text: r.totalTime }) : null,
     r.sourceUrl ? h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener noreferrer', text: `Original on ${host(r.sourceUrl)}` }) : null,
     ...(r.links || []).map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.label })),
-    h('span', { class: 'd-cat' }, h('span', { class: 'dot' }), r.category || 'Added'),
+    h('span', { class: 'd-cat' }, h('span', { class: 'dot' }), r.category || 'Other'),
   ];
   const hasBody = (r.ingredients && r.ingredients.length) || (r.steps && r.steps.length);
   el.replaceChildren(...[
@@ -776,13 +851,13 @@ function servesControl(r) {
 function ingredientsBlock(r) {
   const unitSel = h('select', { 'aria-label': 'Units', onchange: (e) => { state.units = e.target.value; localStorage.setItem('units', state.units); applyUnits(); } },
     [['as', 'As written'], ['metric', 'Metric'], ['us', 'US cups']].map(([v, l]) => h('option', { value: v, selected: state.units === v, text: l })));
-  const lines = r.ingredients || [];
+  // Recipes saved with only their main ingredients show those as the list
+  const lines = r.ingredients && r.ingredients.length ? r.ingredients : r.tags || [];
   return h('section', { class: 'd-section' },
     h('h2', {}, 'Ingredients', lines.length ? h('span', { class: 'units' }, unitSel) : null),
     lines.length ? servesControl(r) : null,
     lines.length ? h('ul', { class: 'ingredients', id: 'd-ingredients' }, lines.map((line, i) => h('li', {},
-      h('label', {}, h('input', { type: 'checkbox', id: `ing-${i}` }), h('span', { dataset: { raw: line, scale: '1' }, text: convertText(line, state.units) }))))) : null,
-    r.tags && r.tags.length ? h('div', { class: 'tag-row', 'aria-label': 'Main ingredients' }, r.tags.map((t) => h('span', { class: 'tag', text: t }))) : null);
+      h('label', {}, h('input', { type: 'checkbox', id: `ing-${i}` }), h('span', { dataset: { raw: line, scale: '1' }, text: convertText(line, state.units) }))))) : null);
 }
 
 function applyUnits() {
@@ -794,7 +869,7 @@ function applyUnits() {
 function missingBlock(r) {
   const fetchable = FETCHABLE(r.sourceUrl);
   return h('div', { class: 'd-missing' },
-    h('p', { text: fetchable ? 'Only the main ingredients are saved for this one. Fetch the full recipe from its link, or add it by hand.' : 'Only the main ingredients are saved for this one. Add the full recipe by hand when you next make it.' }),
+    h('p', { text: fetchable ? 'Only the ingredients are saved for this one, not the method. Fetch the full recipe from its link, or add it by hand.' : 'Only the ingredients are saved for this one, not the method. Add the full recipe by hand when you next make it.' }),
     h('div', { class: 'pick-list' },
       fetchable ? h('button', { type: 'button', class: 'btn btn-primary', onclick: (e) => fetchInto(r, e.currentTarget), text: 'Fetch recipe from link' }) : null,
       h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Add by hand' })));
@@ -908,19 +983,19 @@ function confirmDelete(r) {
 }
 
 // ---------- Add / edit form ----------
-let formTags = [];
 function renderForm(id) {
   const editing = id ? state.byId.get(id) : null;
   if (id && !editing) { $('#form-view').replaceChildren(h('p', { class: 'empty', text: state.recipes.length ? 'That recipe has gone.' : 'Loading…' })); return; }
-  const r = editing || cleanRecipe({ category: 'Added' });
-  formTags = [...(r.tags || [])];
-  const cats = [...new Set(['Added', ...catList().map((x) => x.name)])];
+  // A new recipe starts in the tag being browsed, else 'Other' (listed last)
+  const r = editing || cleanRecipe({ category: state.cat || 'Other' });
+  const cats = [...new Set([...catList().map((x) => x.name).filter((n) => n !== 'Other'), 'Other'])];
 
   const field = (label, control, help) => h('label', {}, h('span', { class: 'label', text: label }), control, help ? h('div', { class: 'field-help', text: help }) : null);
   const name = h('input', { type: 'text', name: 'name', required: true, maxlength: String(LIMITS.name), value: r.name, autocomplete: 'off' });
-  const cat = h('select', { name: 'category' }, cats.map((c) => h('option', { value: c, selected: c === (r.category || 'Added'), text: c })));
+  const cat = h('select', { name: 'category' }, cats.map((c) => h('option', { value: c, selected: c === (r.category || 'Other'), text: c })));
   const ingredients = h('textarea', { name: 'ingredients', rows: '8', placeholder: '250g cherry tomatoes\n2 garlic cloves\n…' });
-  ingredients.value = (r.ingredients || []).join('\n');
+  // One list: recipes saved with only their main ingredients start from those
+  ingredients.value = (r.ingredients && r.ingredients.length ? r.ingredients : r.tags || []).join('\n');
   const steps = h('textarea', { name: 'steps', rows: '8', placeholder: 'Heat the oven to 200C.\nRoast the tomatoes for 20 minutes.\n…' });
   steps.value = (r.steps || []).join('\n');
   const servings = h('input', { type: 'text', name: 'servings', maxlength: '60', value: r.servings, placeholder: '4' });
@@ -928,20 +1003,6 @@ function renderForm(id) {
   const source = h('input', { type: 'url', name: 'sourceUrl', value: r.sourceUrl, placeholder: 'https://…', inputmode: 'url' });
   let image = r.image || '';
   let links = r.links || [];
-
-  const tagRoot = h('div', { class: 'tag-input' });
-  const tagList = h('ul', { class: 'tag-list', 'aria-label': 'Main ingredients' });
-  const tagInp = h('input', { type: 'text', id: 'form-tag-input', placeholder: 'Add a main ingredient', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', 'aria-controls': 'form-tag-options', autocomplete: 'off', enterkeyhint: 'done' });
-  const tagOpts = h('ul', { class: 'options', id: 'form-tag-options', role: 'listbox', 'aria-label': 'Ingredient suggestions', hidden: true });
-  tagRoot.append(tagList, tagInp, tagOpts);
-  const suggestions = h('div', { class: 'pick-list', 'aria-label': 'Suggested from the ingredient list' });
-  const tags = tagInput({ root: tagRoot, input: tagInp, listEl: tagList, optionsEl: tagOpts, get: () => formTags, set: (v) => { formTags = v; showSuggestions(); } });
-  const showSuggestions = () => {
-    const s = guessTags(ingredients.value.split('\n')).filter((t) => !recipeUses({ tags: formTags }, t)).slice(0, 10);
-    suggestions.replaceChildren(...(s.length ? [h('span', { class: 'field-help', text: 'From your ingredients:' })] : []),
-      ...s.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => { formTags = [...formTags, t]; tags.renderTags(); showSuggestions(); } }, `+ ${t}`)));
-  };
-  ingredients.addEventListener('change', showSuggestions);
 
   // URL import
   const fetchUrl = h('input', { type: 'url', id: 'fetch-url', placeholder: 'Paste a recipe link', inputmode: 'url', autocomplete: 'off', value: editing ? '' : '' });
@@ -954,8 +1015,6 @@ function renderForm(id) {
     servings.value = x.servings || '';
     time.value = x.totalTime || '';
     image = x.image || image;
-    if (!formTags.length) { formTags = guessTags(x.ingredients || []).slice(0, 6); tags.renderTags(); }
-    showSuggestions();
     fetchMsg.textContent = '';
     choose.replaceChildren();
     toast('Recipe filled in. Check it, then save');
@@ -992,7 +1051,10 @@ function renderForm(id) {
     e.preventDefault();
     if (!name.value.trim()) { errorEl.textContent = 'Give the recipe a name.'; name.focus(); return; }
     if (source.value && !safeUrl(source.value)) { errorEl.textContent = 'The link must start with https:// or http://'; source.focus(); return; }
-    const data = cleanRecipe({ ...(editing || {}), name: name.value, category: cat.value, tags: formTags, ingredients: ingredients.value, steps: steps.value, servings: servings.value, totalTime: time.value, sourceUrl: source.value, image, links });
+    // The ingredient list is the only field: the short names that power
+    // 'What can I make?' and the cards are worked out from it
+    const lines = ingredients.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    const data = cleanRecipe({ ...(editing || {}), name: name.value, category: cat.value, tags: guessTags(lines), ingredients: ingredients.value, steps: steps.value, servings: servings.value, totalTime: time.value, sourceUrl: source.value, image, links });
     const saveBtn = e.submitter || form.querySelector('[type=submit]');
     saveBtn.disabled = true;
     try {
@@ -1007,7 +1069,6 @@ function renderForm(id) {
       location.replace(`#/r/${encodeURIComponent(rid)}`);
     } catch (err) { saveFailed(err); saveBtn.disabled = false; }
   } },
-  h('div', { class: 'd-top' }, backBtn()),
   h('h1', { text: editing ? 'Edit recipe' : 'Add a recipe' }),
   editing ? null : h('div', { class: 'fetch-box' },
     h('label', { class: 'label', for: 'fetch-url', text: 'From a link' }),
@@ -1016,18 +1077,14 @@ function renderForm(id) {
     fetchMsg, choose),
   field('Name', name),
   h('div', { class: 'grid-2' }, field('Category', cat), field('Link to original', source)),
-  h('div', {}, h('span', { class: 'label', id: 'tags-label', text: 'Main ingredients' }), tagRoot,
-    h('div', { class: 'field-help', text: 'These power "What can I make?". Type to pick from common ingredients; the ones you already use show how many recipes have them.' }), suggestions),
-  field('Ingredients', ingredients, 'One per line, with amounts.'),
+  field('Ingredients', ingredients, 'One per line, with amounts if you have them.'),
   field('Method', steps, 'One step per line.'),
   h('div', { class: 'grid-2' }, field('Serves', servings), field('Time', time)),
   errorEl,
   h('div', { class: 'form-actions' },
     h('button', { type: 'submit', class: 'btn btn-primary', text: editing ? 'Save changes' : 'Save recipe' }),
     h('button', { type: 'button', class: 'btn btn-quiet', text: 'Cancel', onclick: goBack })));
-  tagInp.setAttribute('aria-labelledby', 'tags-label');
   $('#form-view').replaceChildren(form);
-  showSuggestions();
   if (!editing && !matchMedia('(pointer: coarse)').matches) fetchUrl.focus();
 }
 

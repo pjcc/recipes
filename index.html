@@ -100,8 +100,9 @@
             <label class="sort"><span class="visually-hidden">Sort</span>
               <select id="sort">
                 <option value="az">A to Z</option>
-                <option value="rating">Best rated</option>
-                <option value="recent">Recently changed</option>
+                <option value="added">Added</option>
+                <option value="recent">Changed</option>
+                <option value="rating">Rated</option>
               </select>
             </label>
           </div>
@@ -116,6 +117,18 @@
               <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
               <input type="text" id="find-input" placeholder="Add an ingredient" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="done">
               <ul class="options" id="find-options" role="listbox" aria-label="Ingredient suggestions" hidden></ul>
+            </div>
+            <div class="bulk">
+              <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
+              <div class="bulk-box" id="bulk-box" hidden>
+                <label class="label" for="bulk-text">Paste ingredients, separated by commas or new lines</label>
+                <textarea id="bulk-text" rows="4" placeholder="chickpeas, feta, 2 lemons&#10;spinach&#10;200g pasta"></textarea>
+                <div class="bulk-actions">
+                  <button type="button" class="btn btn-primary" id="bulk-add">Add these</button>
+                  <button type="button" class="btn btn-quiet" id="bulk-cancel">Cancel</button>
+                  <span class="field-help" id="bulk-msg" role="status"></span>
+                </div>
+              </div>
             </div>
             <div class="chips" id="find-quick" role="group" aria-label="Most used ingredients"></div>
           </div>
