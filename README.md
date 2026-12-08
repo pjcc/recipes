@@ -4,7 +4,9 @@ The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works of
 
 - **Browse and search** every recipe by name or ingredient, filter by where it came from, whether it has been cooked, and 'make again'
 - **What can I make?** - pick what is in the fridge; recipes using the most of it come first, with what else they need
-- **Add a recipe** from a link (keeps the ingredients and steps, drops the life story) or by hand
+- **Add a recipe** from a link (keeps the ingredients and steps, drops the life story) or by hand. Blog posts with no recipe markup still work when they use an 'Ingredients' list and a 'Method' or 'Directions' heading
+- **Photos**: a recipe's photo comes from its page; failing that, an openly licensed photo is found by name (Openverse) and credited under the title; failing that, the card shows an emoji for the dish or its main ingredient
+- **Fill in missing** (Admin): one pass that fetches every missing method and photo it can, without replacing anything already filled in
 - **Your notes** on every recipe: cooked, 1-5 stars, make again (yes/maybe/no), free-text notes
 - **Ingredient type-ahead** from ~540 common UK ingredients, showing how many of your recipes already use each one. Regional names match each other (coriander/cilantro, courgette/zucchini, aubergine/eggplant, pepper/capsicum, prawns/shrimp...)
 - **Units switch** on each recipe: as written, metric, or US cups, including oven temperatures
@@ -18,7 +20,7 @@ Sign-in is Google or an emailed sign-in link (for non-Google addresses), limited
 |---|---|---|
 | `index.html`, `app.js`, `lib.js`, `units.js`, `ingredients.js`, `synonyms.js`, `styles.css`, `sw.js` | Static app, no build step | GitHub Pages on push to `main` |
 | `firestore.rules` | **The access control.** Approved emails only, validates every field, admin-only people management | Paste into Firebase console |
-| `worker/` | Cloudflare Worker that fetches and parses recipe pages | `npx wrangler deploy` |
+| `worker/` | Cloudflare Worker that fetches and parses recipe pages, and finds openly licensed photos | `npx wrangler deploy` |
 | `tools/` | Spreadsheet -> seed JSON, seed scraper, icon generator, logic tests | Local only |
 | `tests/rules.test.mjs` | 79 emulator tests of the rules (how to run: see its header) | Local only |
 | `docs/` | Original brief, plan, security review, progress log | - |
