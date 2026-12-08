@@ -132,10 +132,11 @@ service cloud.firestore {
       allow delete: if approved();
     }
 
-    // Shared bits that are not recipes (e.g. the inspiration list from the spreadsheet)
+    // Shared bits that are not recipes: the inspiration list from the spreadsheet,
+    // and the tags' order and colours ({ items: [{ name, colour }] })
     match /meta/{doc} {
       allow read: if approved();
-      allow write: if approved() && doc in ['inspiration']
+      allow write: if approved() && doc in ['inspiration', 'categories']
         && request.resource.data.keys().hasOnly(['items'])
         && request.resource.data.items is list && request.resource.data.items.size() <= 100;
     }

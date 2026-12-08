@@ -44,6 +44,7 @@ const state = {
   recipes: [],          // [{id, ...fields}]
   byId: new Map(),
   inspiration: [],
+  categories: [], // [{ name, colour }] from meta/categories: the tags' order and colours
   q: '', cat: '', status: new Set(),
   sort: localStorage.getItem('sort') || 'az',
   units: localStorage.getItem('units') || 'as',
@@ -155,6 +156,16 @@ async function firebaseStore() {
     subscribe(cb, onError) {
       F.onSnapshot(col, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
       F.onSnapshot(F.doc(db, 'meta', 'inspiration'), (d) => { state.inspiration = (d.exists() && d.data().items) || []; renderInspiration(); }, () => {});
+      F.onSnapshot(F.doc(db, 'meta', 'categories'), (d) => { state.categories = (d.exists() && d.data().items) || []; categoriesChanged(); }, () => {});
+    },
+    saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
+    async renameCategory(from, to) {
+      const ids = state.recipes.filter((r) => (r.category || 'Added') === from).map((r) => r.id);
+      for (let i = 0; i < ids.length; i += 400) {
+        const b = F.writeBatch(db);
+        for (const id of ids.slice(i, i + 400)) b.update(F.doc(col, id), { category: to, ...stamp() });
+        await b.commit();
+      }
     },
     update(id, fields) { return F.updateDoc(F.doc(col, id), { ...fields, ...stamp() }); },
     create(id, data) { return F.setDoc(F.doc(col, id), { ...data, createdAt: F.serverTimestamp(), ...stamp() }); },
@@ -198,6 +209,7 @@ function demoStore() {
         } catch { /* empty demo */ }
       }
       state.inspiration = data.inspiration; renderInspiration();
+      state.categories = data.categories || [];
       save();
     },
     async update(id, fields) { Object.assign(data.recipes[id], fields, { updatedAt: Date.now() }); save(); },
@@ -205,6 +217,8 @@ function demoStore() {
     newId() { return Math.random().toString(36).slice(2, 12); },
     async remove(id) { delete data.recipes[id]; save(); },
     async importMany(items) { for (const { id, data: d } of items) data.recipes[id] = { id, ...d, updatedAt: Date.now() }; save(); },
+    async saveCategories(items) { data.categories = items; state.categories = items; save(); categoriesChanged(); },
+    async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Added') === from) r.category = to; save(); },
     async idToken() { return ''; },
   };
 }
@@ -350,14 +364,132 @@ function goBack() {
 
 // ---------- List view ----------
 function renderCats() {
-  const counts = new Map();
-  for (const r of state.recipes) counts.set(r.category || 'Added', (counts.get(r.category || 'Added') || 0) + 1);
+  const counts = catCounts();
   const box = $('#cat-chips');
   const chip = (value, label, n) => h('button', {
     type: 'button', class: 'chip', 'aria-pressed': String(state.cat === value), dataset: value ? { cat: value } : {},
     onclick: () => { state.cat = state.cat === value ? '' : value; renderCats(); renderList(); },
   }, value ? h('span', { class: 'dot' }) : null, label, h('span', { class: 'n', text: String(n) }));
-  box.replaceChildren(chip('', 'All', state.recipes.length), ...[...counts].map(([c, n]) => chip(c, c, n)));
+  box.replaceChildren(chip('', 'All', state.recipes.length), ...catList().map((c) => chip(c.name, c.name, counts.get(c.name) || 0)),
+    h('span', { class: 'chip-tools' },
+      h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Add a tag', title: 'Add a tag', onclick: () => tagForm(null) }, icon('plus')),
+      h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Edit tags', title: 'Edit tags', onclick: tagList }, icon('edit'))));
+}
+
+// ---------- Tags (recipe categories): order and colour are shared in meta/categories ----------
+const PALETTE = [['coral', 'Coral'], ['sky', 'Sky'], ['lilac', 'Lilac'], ['amber', 'Amber'], ['lemon', 'Lemon'], ['sage', 'Sage'], ['teal', 'Teal'], ['rose', 'Rose'], ['sand', 'Sand'], ['stone', 'Stone']];
+const DEFAULT_COLOURS = { 'From Mum': 'coral', 'From me': 'sky', 'From websites': 'lilac', 'Insta & Facebook': 'amber', 'Baking & desserts': 'lemon', Pesto: 'sage', Added: 'stone' };
+const isColour = (c) => PALETTE.some(([k]) => k === c);
+const catCounts = () => { const m = new Map(); for (const r of state.recipes) m.set(r.category || 'Added', (m.get(r.category || 'Added') || 0) + 1); return m; };
+
+// The saved tags in their order, then any a recipe uses that is not saved yet
+function catList() {
+  const out = [], seen = new Set();
+  for (const c of Array.isArray(state.categories) ? state.categories : []) {
+    const name = c && typeof c.name === 'string' ? c.name.trim().slice(0, LIMITS.category) : '';
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, colour: isColour(c.colour) ? c.colour : DEFAULT_COLOURS[name] || 'stone' });
+  }
+  for (const r of state.recipes) {
+    const name = r.category || 'Added';
+    if (!seen.has(name)) { seen.add(name); out.push({ name, colour: DEFAULT_COLOURS[name] || 'stone' }); }
+  }
+  return out;
+}
+
+// Colours go in a constructed stylesheet keyed on data-cat, so every place that
+// already sets data-cat (cards, chips, the recipe page) picks them up
+const catSheet = new CSSStyleSheet();
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, catSheet];
+function applyCatColours() {
+  catSheet.replaceSync(catList().map((c) => `[data-cat="${CSS.escape(c.name)}"] { --tab: var(--cat-${c.colour}); }`).join('\n'));
+}
+function categoriesChanged() {
+  applyCatColours();
+  if (!state.recipes.length && !state.categories.length) return;
+  renderCats();
+}
+
+function tagSwatches(current) {
+  return h('fieldset', { class: 'swatches' }, h('legend', { class: 'label', text: 'Colour' }),
+    ...PALETTE.map(([k, label]) => {
+      const sw = h('label', { class: 'swatch', title: label },
+        h('input', { type: 'radio', name: 'tag-colour', value: k, checked: k === current, 'aria-label': label }));
+      sw.style.setProperty('--sw', `var(--cat-${k})`);
+      return sw;
+    }));
+}
+
+// Add a tag (c null) or edit one: name, colour, and delete when nothing uses it
+function tagForm(c) {
+  const dlg = $('#tag-dlg');
+  const counts = catCounts();
+  const used = c ? counts.get(c.name) || 0 : 0;
+  const fixed = c && c.name === 'Added'; // the default for new recipes keeps its name
+  const taken = new Set(catList().map((x) => x.name.toLowerCase()));
+  const nextColour = PALETTE.map(([k]) => k).find((k) => !catList().some((x) => x.colour === k)) || 'stone';
+  const name = h('input', { type: 'text', id: 'tag-name', maxlength: String(LIMITS.category), value: c ? c.name : '', required: true, autocomplete: 'off', 'data-1p-ignore': true, disabled: fixed });
+  const err = h('p', { class: 'gate-error', role: 'alert' });
+  const form = h('form', { class: 'tag-form', novalidate: true },
+    h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: c ? 'Edit tag' : 'New tag' }),
+    h('label', { class: 'field' }, h('span', { class: 'label', text: 'Name' }), name),
+    fixed ? h('p', { class: 'hint', text: 'New recipes go here unless you pick a tag, so its name stays. Its colour can change.' }) : null,
+    c && used ? h('p', { class: 'hint', text: `${used} recipe${used === 1 ? '' : 's'} use${used === 1 ? 's' : ''} this tag. Renaming moves them all.` }) : null,
+    tagSwatches(c ? c.colour : nextColour),
+    err,
+    h('div', { class: 'dialog-buttons' },
+      h('button', { type: 'submit', class: 'btn btn-primary', text: c ? 'Save' : 'Add tag' }),
+      c ? null : h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: () => dlg.close() }),
+      c ? h('button', { type: 'button', class: 'btn', text: 'Back', onclick: tagList }) : null,
+      c && !fixed ? h('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', disabled: used > 0, title: used ? 'Move its recipes to another tag first' : '',
+        onclick: async () => {
+          try { await store.saveCategories(catList().filter((x) => x.name !== c.name)); if (state.cat === c.name) state.cat = ''; toast(`Deleted the tag \u2018${c.name}\u2019`); tagList(); } catch (e) { saveTagFailed(e); }
+        } }) : null),
+    c && used && !fixed ? h('p', { class: 'hint', text: 'To delete it, move its recipes to another tag first.' }) : null);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = fixed ? c.name : name.value.replace(/\s+/g, ' ').trim().slice(0, LIMITS.category);
+    const colour = form.querySelector('input[name=tag-colour]:checked')?.value || 'stone';
+    if (!v) { err.textContent = 'Give the tag a name.'; name.focus(); return; }
+    if ((!c || v.toLowerCase() !== c.name.toLowerCase()) && taken.has(v.toLowerCase())) { err.textContent = 'There is already a tag with that name.'; name.focus(); return; }
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const list = catList();
+      if (!c) list.push({ name: v, colour });
+      else {
+        const i = list.findIndex((x) => x.name === c.name);
+        list[i] = { name: v, colour };
+        if (v !== c.name && used) await store.renameCategory(c.name, v);
+        if (state.cat === c.name) state.cat = v;
+      }
+      await store.saveCategories(list.slice(0, 100));
+      toast(c ? 'Tag saved' : `Added the tag \u2018${v}\u2019`);
+      if (c) tagList(); else dlg.close();
+    } catch (e2) { saveTagFailed(e2); btn.disabled = false; }
+  });
+  dlg.replaceChildren(form);
+  if (!dlg.open) dlg.showModal();
+  if (!fixed) name.focus();
+}
+
+function tagList() {
+  const dlg = $('#tag-dlg');
+  const counts = catCounts();
+  dlg.replaceChildren(
+    h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: 'Edit tags' }),
+    h('ul', { class: 'tag-list' }, catList().map((c) => h('li', { dataset: { cat: c.name } },
+      h('button', { type: 'button', class: 'tag-row-btn', 'aria-label': `Edit ${c.name}`, onclick: () => tagForm(c) },
+        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
+    h('div', { class: 'dialog-buttons' },
+      h('button', { type: 'button', class: 'btn', onclick: () => tagForm(null) }, icon('plus'), 'New tag'),
+      h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', onclick: () => dlg.close() })));
+  if (!dlg.open) dlg.showModal();
+}
+
+function saveTagFailed(e) {
+  toast(e && e.code === 'permission-denied' ? 'Tags cannot be saved yet: the database rules need publishing (see SETUP)' : `Not saved: ${e && e.message ? e.message : 'check your connection'}`);
 }
 
 function card(r, extra) {
@@ -388,6 +520,7 @@ function filteredList() {
 }
 
 function renderList() {
+  applyCatColours();
   const list = filteredList();
   $('#list-count').textContent = `${list.length} of ${state.recipes.length} recipes`;
   const ul = $('#list');
@@ -532,7 +665,7 @@ function renderDetail(id) {
   const el = $('#detail');
   el.dataset.id = id;
   if (!r) {
-    el.replaceChildren(h('div', { class: 'd-top' }, backBtn()), h('div', { class: 'd-body' }, h('p', { class: 'empty', text: state.recipes.length ? 'That recipe has gone. It may have been deleted.' : 'Loading…' })));
+    el.replaceChildren(h('div', { class: 'd-body' }, h('p', { class: 'empty', text: state.recipes.length ? 'That recipe has gone. It may have been deleted.' : 'Loading…' })));
     return;
   }
   el.dataset.cat = r.category || 'Added';
@@ -543,10 +676,10 @@ function renderDetail(id) {
     r.totalTime ? h('span', { text: r.totalTime }) : null,
     r.sourceUrl ? h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener noreferrer', text: `Original on ${host(r.sourceUrl)}` }) : null,
     ...(r.links || []).map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.label })),
+    h('span', { class: 'd-cat' }, h('span', { class: 'dot' }), r.category || 'Added'),
   ];
   const hasBody = (r.ingredients && r.ingredients.length) || (r.steps && r.steps.length);
   el.replaceChildren(...[
-    h('div', { class: 'd-top' }, backBtn(), h('span', { class: 'd-cat' }, h('span', { class: 'dot' }), r.category || 'Added')),
     r.image ? h('div', { class: 'd-hero' }, h('img', { src: r.image, alt: '', referrerpolicy: 'no-referrer', decoding: 'async', onerror: (e) => e.target.parentElement.remove() })) : null,
     h('header', { class: 'd-head' }, h('h1', { class: 'd-name', id: 'd-name', text: r.name }), h('div', { class: 'd-facts' }, facts)),
     h('div', { class: 'd-body' },
@@ -781,7 +914,7 @@ function renderForm(id) {
   if (id && !editing) { $('#form-view').replaceChildren(h('p', { class: 'empty', text: state.recipes.length ? 'That recipe has gone.' : 'Loading…' })); return; }
   const r = editing || cleanRecipe({ category: 'Added' });
   formTags = [...(r.tags || [])];
-  const cats = [...new Set(['Added', ...state.recipes.map((x) => x.category || 'Added')])];
+  const cats = [...new Set(['Added', ...catList().map((x) => x.name)])];
 
   const field = (label, control, help) => h('label', {}, h('span', { class: 'label', text: label }), control, help ? h('div', { class: 'field-help', text: help }) : null);
   const name = h('input', { type: 'text', name: 'name', required: true, maxlength: String(LIMITS.name), value: r.name, autocomplete: 'off' });
