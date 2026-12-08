@@ -50,9 +50,10 @@ service cloud.firestore {
         && d.keys().hasAll(['name', 'updatedAt', 'updatedBy'])
         && str(d.name, 200) && d.name.size() > 0
         && str(d.get('category', ''), 60)
-        && d.get('tags', []) is list && d.get('tags', []).size() <= 30
-        && d.get('ingredients', []) is list && d.get('ingredients', []).size() <= 100
-        && d.get('steps', []) is list && d.get('steps', []).size() <= 60
+        // join() fails on non-string elements, so these also enforce 'list of strings'
+        && d.get('tags', []) is list && d.get('tags', []).size() <= 30 && d.get('tags', []).join('|').size() <= 2000
+        && d.get('ingredients', []) is list && d.get('ingredients', []).size() <= 100 && d.get('ingredients', []).join('|').size() <= 50000
+        && d.get('steps', []) is list && d.get('steps', []).size() <= 60 && d.get('steps', []).join('|').size() <= 120000
         && httpUrl(d.get('sourceUrl', ''))
         && links(d.get('links', []))
         && d.get('image', '') is string && d.get('image', '').size() <= 1000

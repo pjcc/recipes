@@ -33,17 +33,10 @@ self.addEventListener('fetch', (e) => {
   }
   if (!sameOrigin) return; // Firestore, auth, the Worker and recipe images go straight to the network
 
-  // Pages: network first so a deploy shows up at once, cache when offline
-  if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.match('index.html')));
-    return;
-  }
-  // Shell files: cache first, refreshed in the background
-  e.respondWith(caches.match(req).then((hit) => {
-    const net = fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
-      return res;
-    }).catch(() => hit);
-    return hit || net;
-  }));
+  // Own files: network first, so a fix reaches everyone on the next load and
+  // files never mix versions; the cache is only the offline fallback
+  e.respondWith(fetch(req).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+    return res;
+  }).catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });

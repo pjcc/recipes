@@ -26,7 +26,7 @@ export function decodeEntities(s) {
 // stripped again so no markup can survive into the stored text.
 export function clean(v, max = MAX.line) {
   if (v == null) return '';
-  let s = String(v);
+  let s = String(v).slice(0, 50000);
   s = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ');
   s = s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ');
   s = decodeEntities(decodeEntities(s));
@@ -123,17 +123,25 @@ function fromJsonLd(node, base) {
 
 // Fallback for pages with microdata but no JSON-LD
 function fromMicrodata(html, base) {
+  // Each match is looked for inside a bounded window, so unclosed tags on a
+  // hostile page cost O(n) rather than O(n^2)
   const grab = (prop, max) => {
-    const re = new RegExp(`<([a-z0-9]+)[^>]*itemprop=["'](?:${prop})["'][^>]*>([\\s\\S]*?)</\\1>`, 'gi');
+    const attr = new RegExp(`itemprop=["'](?:${prop})["']`, 'gi');
+    const one = new RegExp(`^<([a-z0-9]+)[^>]*>([\\s\\S]*?)</\\1>`, 'i');
     const out = [];
-    let m;
-    while ((m = re.exec(html)) && out.length < 100) { const t = clean(m[2], max); if (t) out.push(t); }
+    let m, tries = 0;
+    while ((m = attr.exec(html)) && out.length < 100 && tries++ < 300) {
+      const start = html.lastIndexOf('<', m.index);
+      if (start < 0 || m.index - start > 500) continue;
+      const hit = one.exec(html.slice(start, start + 20000));
+      if (hit) { const t = max ? clean(hit[2], max) : hit[2].slice(0, 20000); if (t) out.push(t); }
+    }
     return out;
   };
   const ingredients = dedupe(grab('recipeIngredient|ingredients', MAX.line)).slice(0, MAX.lines);
   if (!ingredients.length) return null;
   const steps = [];
-  grab('recipeInstructions', 20000).forEach((s) => flattenSteps(s, steps));
+  grab('recipeInstructions', 0).forEach((s) => flattenSteps(s, steps)); // raw, so <p>/<li> still split steps
   const name = grab('name', MAX.name)[0] || pageTitle(html);
   return { name, ingredients, steps: dedupe(steps).slice(0, MAX.steps), servings: grab('recipeYield', 60)[0] || '', totalTime: '', image: ogImage(html, base) };
 }
@@ -152,14 +160,31 @@ function ogImage(html, base) {
 
 // Returns an array of recipes found on the page (a page can hold several,
 // e.g. a newspaper column with a main and a pudding)
+// Linear scan for JSON-LD blocks (a regex with a lazy body can go quadratic on
+// a hostile page full of unclosed script tags)
+function jsonLdBlocks(html) {
+  const out = [];
+  const lower = html.toLowerCase();
+  let i = 0;
+  while (out.length < 30) {
+    const start = lower.indexOf('<script', i);
+    if (start < 0) break;
+    const tagEnd = lower.indexOf('>', start);
+    if (tagEnd < 0) break;
+    const close = lower.indexOf('</script', tagEnd);
+    if (close < 0) break;
+    if (/type\s*=\s*["']?application\/ld\+json/.test(lower.slice(start, tagEnd))) out.push(html.slice(tagEnd + 1, close));
+    i = close + 8;
+  }
+  return out;
+}
+
 export function parseRecipes(html, base) {
   const found = [];
-  const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m;
-  while ((m = re.exec(html))) {
+  for (const block of jsonLdBlocks(html)) {
     let data;
-    try { data = JSON.parse(m[1].trim()); } catch {
-      try { data = JSON.parse(m[1].trim().replace(/[\u0000-\u001f]+/g, ' ')); } catch { continue; }
+    try { data = JSON.parse(block.trim()); } catch {
+      try { data = JSON.parse(block.trim().replace(/[\u0000-\u001f]+/g, ' ')); } catch { continue; }
     }
     const nodes = [];
     findRecipes(data, nodes);
@@ -171,7 +196,8 @@ export function parseRecipes(html, base) {
     usable.forEach((r) => { if (!r.image) r.image = fallbackImg; if (!r.name) r.name = pageTitle(html); });
     return usable;
   }
-  const md = fromMicrodata(html, base);
+  // Microdata fallback uses regexes, so only on pages of a sane size
+  const md = html.length <= 1500000 ? fromMicrodata(html, base) : null;
   return md ? [md] : [];
 }
 

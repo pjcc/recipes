@@ -76,6 +76,11 @@ async function approvedEmail(token, projectId) {
     const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
     email = String(payload.email || '').toLowerCase();
+    // Cheap pre-filter so junk tokens never reach Firestore. Not a security check:
+    // these claims are unverified here; Firestore does the real verification below
+    const now = Date.now() / 1000;
+    if (payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+    if (!(payload.exp > now) || payload.email_verified !== true) return null;
   } catch { return null; }
   if (!email || email.length > 254) return null;
   const doc = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/allowed/${encodeURIComponent(email)}`;

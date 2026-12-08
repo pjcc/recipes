@@ -182,7 +182,11 @@ async function boot() {
 }
 
 function onRecipes(list) {
-  state.recipes = list.filter((r) => r && r.name).sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
+  // Clean on read too: the rules cannot check every list element's type, and one
+  // odd document must not break the app for everyone
+  state.recipes = list.filter((r) => r && typeof r.name === 'string' && r.name.trim())
+    .map((r) => ({ ...cleanRecipe(r), id: r.id, updatedAt: r.updatedAt, createdAt: r.createdAt }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
   state.byId = new Map(state.recipes.map((r) => [r.id, r]));
   renderCats();
   renderList();
@@ -191,10 +195,11 @@ function onRecipes(list) {
 }
 
 // ---------- Router ----------
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
 function parseHash() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
-  if (p[0] === 'r' && p[1]) return { name: 'detail', id: decodeURIComponent(p[1]) };
-  if (p[0] === 'edit' && p[1]) return { name: 'form', id: decodeURIComponent(p[1]) };
+  if (p[0] === 'r' && p[1]) return { name: 'detail', id: decode(p[1]) };
+  if (p[0] === 'edit' && p[1]) return { name: 'form', id: decode(p[1]) };
   if (p[0] === 'add') return { name: 'form' };
   if (p[0] === 'find') return { name: 'find' };
   return { name: 'list' };
