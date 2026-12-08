@@ -59,3 +59,23 @@ Tests run:
 - Local `wrangler dev`: no Origin 403, wrong Origin 403, no token 401, forged token 401, unknown route 404, foreign preflight 403
 - `tools/test-lib.mjs`: matching, synonyms, suggestions, sanitising
 - Browser (demo mode): list, filters, finder, type-ahead, detail, ratings/notes autosave, units, add, `javascript:` link rejected, delete + undo, phone layout via forced media queries
+
+## Third pass: email links, admin and access requests (8 Dec 2026)
+
+What changed: Email/Password is enabled with email link (passwordless) only, an `admin` flag on `allowed` docs, a `requests/` collection, and an Admin page.
+
+Design and why:
+
+- **Email link over passwords**: nothing to store or reset, and the address is proven by the click, so `email_verified` is true and the existing `approved()` check needs no change. Plain password sign-up stays off; even if it were turned on, those accounts are unverified and the rules refuse them
+- **The admin flag is console-only**: `allowed` docs can be created and deleted from the app but never updated, and a create may only hold `name`, `addedBy`, `addedAt`. No path in the app grants admin
+- **No self-removal**: `allowed` delete requires `who != email()`, so an admin cannot lock out the last admin by accident
+- **Requests are self-scoped**: a signed-in, verified person can create one `pending` request for their own lowercase email, with server time. They cannot edit it, see anyone else's, or approve themselves. Admins approve (allowed create + request delete in one batch), block (status `blocked`, by and when stamped from the token and server time) or unblock (delete). A blocked request blocks re-asking because create fails when the doc exists
+- **Admin writes check ids**: `validEmail()` (lowercase, one `@`, a dot in the domain, no slash or space, 254 max), so a typo cannot create an unreachable doc
+
+Accepted:
+
+- **Email-link quota abuse**: anyone can make Firebase send sign-in emails (5 a day on Spark). That can burn the day's quota and annoy the owner of an address, but grants nothing. Google sign-in is unaffected
+- **Request spam**: any verified Google or email-link account can file one pending request per address. Admins see them on the Admin page and can block. Volume is bounded by how many verified addresses an attacker controls
+- **Cross-device link opens** ask for the address again before finishing (Firebase's own guard against a forwarded link)
+
+Tests: 79/79 rules cases (38 new: admin list/add/remove, no admin grant, no self-removal, id validation, spoofed `addedBy`/`decidedBy`, client timestamps, request create/read/update limits, block, pre-block, unblock, re-ask). Browsed against the live project on localhost: admin add, fetcher check, add from a link, edit, notes, units, search, find, phone widths 320/360/390

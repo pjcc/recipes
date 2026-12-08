@@ -5,11 +5,11 @@ About 20 minutes, all clicks except one `wrangler deploy`. Do the steps in order
 ## 1. Firebase project (free Spark plan)
 
 1. Open the [Firebase console](https://console.firebase.google.com/), select **Create a project**, name it e.g. `recipes`, and turn Google Analytics off. Leave it on the **Spark** plan: no billing account means abuse can only hit a quota, never a bill
-2. **Build > Authentication > Get started > Sign-in method > Google > Enable**, pick your support email, **Save**. Enable no other providers
+2. **Build > Authentication > Get started > Sign-in method > Google > Enable**, pick your support email, **Save**. Then **Add new provider > Email/Password**: turn on **Email link (passwordless sign-in)** and leave plain Email/Password off, **Save**. That gives non-Google addresses a sign-in link by email. The Spark plan sends at most 5 of these a day, shared by everyone (Google sign-in has no limit). Password accounts are unverified, so the rules refuse them even if that toggle is ever turned on
 3. **Authentication > Settings > Authorised domains > Add domain**: `piers.qa` (and `127.0.0.1` if you want to test locally against real data)
 4. **Build > Firestore Database > Create database**, location `europe-west2 (London)`, **production mode**
 5. **Firestore > Rules**: replace everything with the contents of [`firestore.rules`](firestore.rules), then **Publish**. Rules never deploy with the site: re-paste after any change to that file
-6. **Firestore > Data > Start collection**: ID `allowed`. First document ID = your Google email **in lowercase**; add any field (e.g. `name` = `Piers`). Repeat for everyone who should have access. Deleting a document revokes that person immediately
+6. **Firestore > Data > Start collection**: ID `allowed`. First document ID = your email **in lowercase**; add `name` = `Piers` and a **boolean** field `admin` = `true`. The admin flag can only be set here in the console; it shows the app's **Admin** page, from which you add, approve, remove and block everyone else. Deleting a document revokes that person immediately
 7. **Project settings (cog) > General > Your apps > Web (`</>`)**: register an app called `recipes` (no Firebase Hosting). Copy `apiKey`, `authDomain`, `projectId` and `appId` into [`config.js`](config.js). These values are public by design; the rules are what protect the data
 8. Restrict the API key: [Google Cloud console > Credentials](https://console.cloud.google.com/apis/credentials) (pick the project), open **Browser key (auto created by Firebase)**, **Application restrictions > Websites**, add `https://piers.qa/*` **and** `https://<project-id>.firebaseapp.com/*` (the Google sign-in popup runs on that domain with the same key, so leaving it out breaks sign-in), plus `http://localhost:8080/*` for local testing. Save
 
@@ -40,6 +40,9 @@ The Worker holds no secrets. It only answers signed-in users whose email is in `
 
 ## Later
 
+- **People**: account menu > **Admin**. Add an address before telling them to sign in, or approve them when they ask from the sign-in screen. Block keeps someone out and stops them asking again. Nobody can remove their own access, so an admin cannot lock themselves out
+- **Another admin**: add them from the Admin page, then add `admin` = `true` (boolean) to their `allowed` document in the console
+- **Email links not arriving**: check spam, then the 5-a-day Spark limit (the app says so when it is hit). Google sign-in always works for Google accounts
 - **Back up**: account menu > **Export backup (JSON)**. The same file can be imported back
 - **Deploying a change to the site**: push to `main`, and bump `VERSION` in `sw.js` so phones pick up the new shell
 - **Changing the rules**: edit `firestore.rules`, run the tests (`tests/rules.test.mjs`, see its header), then paste into the console

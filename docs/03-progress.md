@@ -23,3 +23,9 @@
 - First real sign-in failed: CSP `script-src https://apis.google.com/js/` blocks the gapi loader (`apis.google.com/_/scs/...`). Fixed in PR #1 (whole host), verified by signing in on localhost
 - Seed imported through the app: 63 recipes in Firestore
 - Remaining for Piers: merge PR #1, `npx wrangler deploy` in `worker/`, kill the orphaned wrangler/workerd processes, add any other people under `allowed/`
+- PR #1 merged, Worker deployed (`recipes-scrape`), orphaned processes killed
+- PR #2 (`feat/admin-email-link`): email sign-in links, Admin page, access requests, desktop chip wrapping, select chevrons, the 'null' under the back arrow (`replaceChildren(null)` prints the text 'null', unlike the `h()` helper), sign-in gate copy trimmed
+- Console: Email/Password with email link enabled, new rules published, `admin: true` on Piers's `allowed` doc, first extra person added through the Admin page
+- Browse test on localhost against live data found and fixed: recipe-plugin note brackets on fetched ingredients (`(, sliced (Note 1))`, `((Note 2))`) and stray `)` on guessed tags, now tidied in the Worker, the app and on read; `Serves 2 -3`; on phones the tab bar was 67px against a 60px `--tabbar-h` because 'What can I make?' wrapped, hiding the form's Save bar; the menu's 'Where we find recipes' disclosure had no arrow. Test recipe deleted afterwards
+- Phone check method: `resize_window` does not change the viewport and the app's CSP `frame-src` blocks framing it from its own pages, so a temporary CSP-free harness page with 320/360/390px iframes was used (same origin, so the real sign-in carries over), then deleted
+- Remaining for Piers: merge PR #2, then `npx wrangler deploy` in `worker/` for the parser tidy-up
