@@ -34,3 +34,28 @@ Each item: finding -> change made to the plan. Read every control as 'what can a
 - No framework, no build: ~1 HTML, 1 JS, 1 CSS. Total first load dominated by the Firebase SDK (~120 KB gz for app+auth+firestore lite? no - full firestore needed for offline cache)
 - Images lazy-loaded with `referrerpolicy="no-referrer"`; cards without an image use a CSS initial tile (no extra request)
 - Notes autosave debounced (800 ms) and on blur; no write per keystroke
+
+## Second pass after building (8 Dec 2026)
+
+Independent review by a Sonnet subagent (read-only), plus emulator tests. Verdict: no path in for an unapproved account, no HTML sink anywhere. Acted on:
+
+- **List elements untyped in rules** (a `[{}]` in tags could crash the combobox for everyone) -> rules add `join('|').size() <= N` per list, which rejects maps/lists and bounds total size; client runs `cleanRecipe` on every document as it loads. Numbers still pass the rules (join coerces them) and are coerced to strings by the client
+- **Worker quota exhaustion** -> per-IP rate limit (20/min, Workers ratelimit binding) before any outbound call; unverified pre-filter on `aud`/`iss`/`exp`/`email_verified` so junk tokens never reach Firestore
+- **Quadratic regexes on hostile pages** -> JSON-LD found by linear `indexOf` scan; microdata matches searched in a bounded 20 KB window, max 300 tries; `clean()` caps input. Measured: 2.9 MB hostile page 3 ms, 1.3 MB microdata bomb 4 ms (was 13 s)
+- **CSP** -> `script-src` scoped to `gstatic.com/firebasejs/13.4.0/` and `apis.google.com/js/`; dropped `data:` from `img-src`
+- **Service worker** -> network-first for own files (a fix lands on the next load, no mixed versions); cache only offline
+- **Malformed `#/r/%` hash** -> decode wrapped
+
+Accepted / documented:
+
+- `frame-src https://*.firebaseapp.com` kept as a wildcard so sign-in does not depend on remembering to edit the CSP; tighten to the project's own `authDomain` once known
+- `piers.qa` is one origin shared with the other sibling apps; an XSS in any of them could read this app's Firebase session. Each sibling should keep a CSP
+- Allowlist keyed on email: prefer Gmail/Workspace addresses (a lapsed custom domain could be re-registered)
+- SSRF guard is lexical (`127.0.0.1.nip.io` passes); Workers cannot reach private addresses, so defence in depth only
+
+Tests run:
+
+- `tests/rules.test.mjs`: 41/41 against the Firestore emulator (firebase-tools 13, since 14+ needs Java 21)
+- Local `wrangler dev`: no Origin 403, wrong Origin 403, no token 401, forged token 401, unknown route 404, foreign preflight 403
+- `tools/test-lib.mjs`: matching, synonyms, suggestions, sanitising
+- Browser (demo mode): list, filters, finder, type-ahead, detail, ratings/notes autosave, units, add, `javascript:` link rejected, delete + undo, phone layout via forced media queries

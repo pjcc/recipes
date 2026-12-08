@@ -1,0 +1,42 @@
+# Recipes
+
+The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works offline, installable to the home screen.
+
+- **Browse and search** every recipe by name or ingredient, filter by where it came from, whether it has been cooked, and 'make again'
+- **What can I make?** - pick what is in the fridge; recipes using the most of it come first, with what else they need
+- **Add a recipe** from a link (keeps the ingredients and steps, drops the life story) or by hand
+- **Your notes** on every recipe: cooked, 1-5 stars, make again (yes/maybe/no), free-text notes
+- **Ingredient type-ahead** from ~540 common UK ingredients, showing how many of your recipes already use each one. Regional names match each other (coriander/cilantro, courgette/zucchini, aubergine/eggplant, pepper/capsicum, prawns/shrimp...)
+- **Units switch** on each recipe: as written, metric, or US cups, including oven temperatures
+- Ingredient checklist while cooking, and a 'keep screen on' button
+
+Sign-in is Google, limited to approved emails. Setup: [SETUP.md](SETUP.md).
+
+## How it fits together
+
+| Part | What | Deploys |
+|---|---|---|
+| `index.html`, `app.js`, `lib.js`, `units.js`, `ingredients.js`, `synonyms.js`, `styles.css`, `sw.js` | Static app, no build step | GitHub Pages on push to `main` |
+| `firestore.rules` | **The access control.** Approved emails only, validates every field | Paste into Firebase console |
+| `worker/` | Cloudflare Worker that fetches and parses recipe pages | `npx wrangler deploy` |
+| `tools/` | Spreadsheet -> seed JSON, seed scraper, icon generator, logic tests | Local only |
+| `tests/rules.test.mjs` | 41 emulator tests of the rules | Local only |
+| `docs/` | Original brief, plan, security review, progress log | - |
+
+## Local development
+
+```
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+Open <http://127.0.0.1:8080/>. While `config.js` still holds `REPLACE_ME`, the app runs in **demo mode** on localhost only: no sign-in, data from `data/seed.json` kept in localStorage.
+
+Rebuild the seed from the spreadsheet:
+
+```
+python tools/build_seed.py Recipes.xlsx data/seed-base.json
+node tools/scrape-seed.mjs data/seed-base.json data/seed.json
+node tools/test-lib.mjs
+```
+
+The scraper keeps earlier results when a site blocks it. Some sites block automated fetching outright, which affects the Worker too; those recipes keep their main ingredients and can be filled in by hand.

@@ -14,3 +14,7 @@
 - `firestore.rules`, `worker/src/index.js`, `worker/wrangler.toml` written
 - Gotcha hit again: Python heredoc turned `\b` into backspace chars in units.js - fixed via a script file using chr(92)
 - Next: index.html, styles.css, app.js, sw.js, manifest, icons; then local test with a mock/emulator; then README/SETUP
+- Front end built and browser-tested in demo mode; fixes: header backdrop-filter trapped the fixed tab bar, toolbar grid overflow, steps lost text on unit change, Enter now takes top suggestion, two-column detail via container query
+- Security second pass done (see 02-review); rules tests 41/41; Worker refusal paths verified locally
+- SETUP.md and README.md written
+- Remaining for Piers: Firebase project + config.js, wrangler deploy, create pjcc/recipes + Pages, import data/seed.json

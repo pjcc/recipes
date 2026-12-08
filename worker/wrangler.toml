@@ -7,3 +7,9 @@ workers_dev = true
 [vars]
 FIREBASE_PROJECT_ID = "REPLACE_WITH_FIREBASE_PROJECT_ID"
 ALLOWED_ORIGINS = "https://piers.qa,http://127.0.0.1:8080,http://localhost:8080"
+
+# 20 scrape requests per minute per IP (Workers rate limiting binding)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

@@ -39,6 +39,12 @@ export default {
     // Unconditional: a missing Origin (curl, scripts) is refused too. The auth check below is the real gate
     if (!cors['Access-Control-Allow-Origin']) return reply(403, { error: 'Origin not allowed' });
 
+    // Per-IP limit before any outbound work, so the free quota cannot be burnt by one caller
+    if (env.LIMITER) {
+      const { success } = await env.LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!success) return reply(429, { error: 'Too many requests. Wait a minute and try again' });
+    }
+
     const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const who = await approvedEmail(token, env.FIREBASE_PROJECT_ID);
     if (!who) return reply(401, { error: 'Sign in with an approved account' });
