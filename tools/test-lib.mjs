@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags } from '../lib.js';
+import { tidyLine, tidyServings, guessTag } from '../worker/src/parse.js';
 
 const seed = JSON.parse(await readFile(process.argv[2] || 'data/seed.json', 'utf8'));
 const R = seed.recipes;
@@ -40,4 +41,14 @@ assert.equal(dirty.rating, 5);
 assert.equal(dirty.makeAgain, '');
 assert.equal(dirty.links.length, 1);
 assert.deepEqual(dirty.tags, ['Leek', 'Egg']);
+// Recipe-plugin note brackets (WP Recipe Maker style)
+assert.equal(tidyLine('200g /6 oz chicken breast (, thinly sliced (Note 1 tenderise option))'), '200g /6 oz chicken breast (thinly sliced)');
+assert.equal(tidyLine('200g /6 oz chow mein noodles ((Note 2))'), '200g /6 oz chow mein noodles');
+assert.equal(tidyLine('1 1/2 tbsp peanut oil ((or other cooking oil))'), '1 1/2 tbsp peanut oil (or other cooking oil)');
+assert.equal(tidyLine('1/4 cup (65 ml) water'), '1/4 cup (65 ml) water');
+assert.equal(tidyLine('Bake for 20 minutes (see note 3).'), 'Bake for 20 minutes.');
+assert.equal(tidyServings('2 -3'), '2-3');
+assert.deepEqual(cleanRecipe({ name: 'x', tags: ['Bicarbonate soda )', 'Aubergine (eggplant)'] }).tags, ['Bicarbonate soda', 'Aubergine (eggplant)']);
+assert.equal(cleanRecipe(byName('Easy Ginger Cake (Vegan)')).ingredients.some((l) => l.includes('((')), false);
+assert.equal(guessTag('4 cups green cabbage (, finely shredded (Note 3))'), 'Green cabbage');
 console.log('all assertions passed');

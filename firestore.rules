@@ -3,10 +3,12 @@ rules_version = '2';
 // Source of truth for access control. Paste into Firebase Console >
 // Firestore > Rules > Publish after every change (it does not deploy with Pages).
 //
-// Sign-in is open Google auth, so `request.auth != null` means anyone with a
-// Google account. Access therefore hangs on `approved()`: a verified email that
-// has a document in `allowed/`. Add people by creating `allowed/<lowercase email>`
-// (any fields, or none) in the console. Remove the doc to revoke instantly.
+// Sign-in is open (Google, or an emailed sign-in link to any address), so
+// `request.auth != null` means anyone. Access therefore hangs on `approved()`: a
+// verified email that has a document in `allowed/`. Admins are approved people
+// whose `allowed` doc has `admin: true`; that flag can only be set in the console.
+// Admins add, approve and block people from the app's Admin page. Removing an
+// `allowed` doc revokes access instantly.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -19,6 +21,19 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/allowed/$(email()));
+    }
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // exists() and get() on the same document count as one read
+    function isAdmin() {
+      return approved() && get(/databases/$(database)/documents/allowed/$(email())).data.get('admin', false) == true;
+    }
+
+    function validEmail(e) {
+      return e is string && e.size() <= 254 && e == e.lower() && e.matches('^[^@\\s/]+@[^@\\s/]+[.][^@\\s/]+$');
     }
 
     function str(v, max) {
@@ -68,10 +83,44 @@ service cloud.firestore {
         && d.updatedBy == email();
     }
 
-    // Approved users can see whether they are approved; nobody can list or edit the allowlist
+    // Anyone signed in can check whether they are approved. Only admins see or change the list
     match /allowed/{who} {
-      allow get: if request.auth != null && request.auth.token.email_verified == true && who == email();
-      allow list, write: if false;
+      allow get: if signedIn() && (who == email() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validEmail(who)
+        && request.resource.data.keys().hasOnly(['name', 'addedBy', 'addedAt'])
+        && str(request.resource.data.get('name', ''), 80)
+        && request.resource.data.addedBy == email()
+        && request.resource.data.addedAt == request.time;
+      allow update: if false;
+      // Nobody removes themselves, so an admin cannot lock themselves out
+      allow delete: if isAdmin() && who != email();
+    }
+
+    // Access requests. A signed-in person may ask once, for their own email. Admins
+    // approve (add to allowed, delete the request) or block (status 'blocked'); a
+    // blocked request stays put, so that person cannot ask again
+    match /requests/{who} {
+      allow get: if signedIn() && (who == email() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if (signedIn() && who == email()
+          && request.resource.data.keys().hasOnly(['name', 'status', 'createdAt'])
+          && str(request.resource.data.get('name', ''), 80)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time)
+        || (isAdmin() && validEmail(who) && who != email()
+          && request.resource.data.keys().hasOnly(['name', 'status', 'createdAt', 'decidedBy', 'decidedAt'])
+          && str(request.resource.data.get('name', ''), 80)
+          && request.resource.data.status == 'blocked'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.decidedBy == email()
+          && request.resource.data.decidedAt == request.time);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt'])
+        && request.resource.data.status in ['pending', 'blocked']
+        && request.resource.data.decidedBy == email()
+        && request.resource.data.decidedAt == request.time;
+      allow delete: if isAdmin();
     }
 
     match /recipes/{id} {

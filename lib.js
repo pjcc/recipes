@@ -2,6 +2,7 @@
 // suggestions, search and record clean-up. No DOM, no Firebase - tested in Node.
 import { COMMON_INGREDIENTS } from './ingredients.js';
 import { SYNONYMS } from './synonyms.js';
+import { tidyLine, tidyServings } from './worker/src/parse.js';
 
 export const LIMITS = { name: 200, category: 60, tag: 60, tags: 30, line: 500, lines: 100, step: 2000, steps: 60, short: 60, url: 1000, notes: 5000, links: 5 };
 const STOP = new Set(['of', 'and', 'the', 'a', 'an', 'fresh', 'or', 'to', 'with']);
@@ -158,7 +159,9 @@ const list = (v, max, each) => (Array.isArray(v) ? v : String(v || '').split('\n
 
 export function cleanRecipe(r) {
   const tags = [];
-  for (const t of list(r.tags, LIMITS.tags * 2, LIMITS.tag)) if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+  // Older imports left a stray bracket on some tags ('Bicarbonate soda )')
+  const tidyTag = (t) => ((t.match(/\(/g) || []).length === (t.match(/\)/g) || []).length ? t : t.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim());
+  for (const t of list(r.tags, LIMITS.tags * 2, LIMITS.tag).map(tidyTag).filter(Boolean)) if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
   const links = (Array.isArray(r.links) ? r.links : [])
     .map((l) => ({ label: str(l && l.label, 80) || 'Link', url: safeUrl(l && l.url) }))
     .filter((l) => l.url).slice(0, LIMITS.links);
@@ -167,12 +170,13 @@ export function cleanRecipe(r) {
     name: str(r.name, LIMITS.name),
     category: str(r.category, LIMITS.category) || 'Added',
     tags: tags.slice(0, LIMITS.tags),
-    ingredients: list(r.ingredients, LIMITS.lines, LIMITS.line),
+    // Recipe-plugin note clutter from older imports; saved clean on the next edit
+    ingredients: list(r.ingredients, LIMITS.lines, LIMITS.line).map(tidyLine).filter(Boolean),
     steps: list(r.steps, LIMITS.steps, LIMITS.step),
     sourceUrl: safeUrl(r.sourceUrl),
     links,
     image: safeUrl(r.image, true),
-    servings: str(r.servings, LIMITS.short),
+    servings: tidyServings(str(r.servings, LIMITS.short)),
     totalTime: str(r.totalTime, LIMITS.short),
     cooked: r.cooked === true,
     rating: Math.min(5, Math.max(0, rating)),

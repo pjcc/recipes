@@ -4,7 +4,7 @@
 import { firebaseConfig, SCRAPE_URL } from './config.js';
 import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS } from './lib.js';
 import { convertText } from './units.js';
-import { guessTag } from './worker/src/parse.js';
+import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = (s, root = document) => root.querySelector(s);
@@ -49,7 +49,10 @@ const state = {
   findTags: [],
   route: { name: 'list' },
   pane1: 'list',
+  admin: false,
+  people: { allowed: [], requests: [] },
 };
+const LINK_EMAIL_KEY = 'signin-email';
 let store = null;
 
 // ---------- Toast ----------
@@ -93,9 +96,56 @@ async function firebaseStore() {
       try { await F.terminate(db); await F.clearIndexedDbPersistence(db); } catch { /* best effort */ }
       location.reload();
     },
-    async isApproved(email) {
-      try { return (await F.getDoc(F.doc(db, 'allowed', email.toLowerCase()))).exists(); } catch { return false; }
+    async access(email) {
+      try {
+        const d = await F.getDoc(F.doc(db, 'allowed', email.toLowerCase()));
+        return { approved: d.exists(), admin: d.exists() && d.data().admin === true };
+      } catch { return { approved: false, admin: false }; }
     },
+    // Passwordless email link. The address is remembered so the link opened on
+    // this device can finish without asking again
+    async sendLink(email) {
+      await A.sendSignInLinkToEmail(auth, email, { url: location.origin + location.pathname, handleCodeInApp: true });
+      localStorage.setItem(LINK_EMAIL_KEY, email);
+    },
+    linkPending() { return A.isSignInWithEmailLink(auth, location.href); },
+    async finishLink(email) {
+      await A.signInWithEmailLink(auth, email, location.href);
+      localStorage.removeItem(LINK_EMAIL_KEY);
+    },
+    async myRequest(email) {
+      try { const d = await F.getDoc(F.doc(db, 'requests', email.toLowerCase())); return d.exists() ? d.data() : null; } catch { return null; }
+    },
+    requestAccess(email, name) {
+      return F.setDoc(F.doc(db, 'requests', email.toLowerCase()), { name: String(name || '').slice(0, 80), status: 'pending', createdAt: F.serverTimestamp() });
+    },
+    // ---- admin (the rules refuse all of these for anyone else)
+    watchPeople(cb) {
+      const people = { allowed: [], requests: [] };
+      const map = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      F.onSnapshot(F.collection(db, 'allowed'), (snap) => { people.allowed = map(snap); cb(people); }, () => {});
+      F.onSnapshot(F.collection(db, 'requests'), (snap) => { people.requests = map(snap); cb(people); }, () => {});
+    },
+    _allow(b, email, name) {
+      b.set(F.doc(db, 'allowed', email), { name: String(name || '').slice(0, 80), addedBy: state.user.email.toLowerCase(), addedAt: F.serverTimestamp() });
+    },
+    async addPerson(email, name) {
+      const b = F.writeBatch(db);
+      this._allow(b, email, name);
+      if (state.people.requests.some((r) => r.id === email)) b.delete(F.doc(db, 'requests', email));
+      await b.commit();
+    },
+    async block(email, name) {
+      const b = F.writeBatch(db);
+      const me = state.user.email.toLowerCase();
+      if (state.people.allowed.some((a) => a.id === email)) b.delete(F.doc(db, 'allowed', email));
+      const ref = F.doc(db, 'requests', email);
+      if (state.people.requests.some((r) => r.id === email)) b.update(ref, { status: 'blocked', decidedBy: me, decidedAt: F.serverTimestamp() });
+      else b.set(ref, { name: String(name || '').slice(0, 80), status: 'blocked', createdAt: F.serverTimestamp(), decidedBy: me, decidedAt: F.serverTimestamp() });
+      await b.commit();
+    },
+    removePerson(email) { return F.deleteDoc(F.doc(db, 'allowed', email)); },
+    unblock(email) { return F.deleteDoc(F.doc(db, 'requests', email)); },
     subscribe(cb, onError) {
       F.onSnapshot(col, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
       F.onSnapshot(F.doc(db, 'meta', 'inspiration'), (d) => { state.inspiration = (d.exists() && d.data().items) || []; renderInspiration(); }, () => {});
@@ -126,7 +176,11 @@ function demoStore() {
   return {
     onUser(cb) { cb({ email: 'demo@localhost', displayName: 'Demo' }); },
     async signIn() {}, async signOut() { localStorage.removeItem(KEY); location.reload(); },
-    async isApproved() { return true; },
+    async access() { return { approved: true, admin: true }; },
+    async sendLink() {}, linkPending() { return false; }, async finishLink() {},
+    async myRequest() { return null; }, async requestAccess() {},
+    watchPeople(cb) { cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [] }); },
+    async addPerson() {}, async block() {}, async removePerson() {}, async unblock() {},
     async subscribe(cb) {
       listener = cb;
       if (!data) {
@@ -162,23 +216,69 @@ async function boot() {
   }
   if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  // Arrived from an emailed sign-in link
+  let awaitingLink = false;
+  if (store.linkPending()) {
+    const saved = localStorage.getItem(LINK_EMAIL_KEY);
+    if (saved) await finishLink(saved);
+    else awaitingLink = true;
+  }
+
   store.onUser(async (user) => {
     state.user = user;
-    if (!user) { body.dataset.state = 'signin'; return; }
-    if (!(await store.isApproved(user.email))) {
-      $('#denied-email').textContent = user.email;
-      body.dataset.state = 'denied';
-      return;
-    }
-    $('#menu-btn').textContent = (user.displayName || user.email).trim()[0] || '?';
+    if (!user) { body.dataset.state = awaitingLink && store.linkPending() ? 'confirm' : 'signin'; return; }
+    const access = await store.access(user.email);
+    if (!access.approved) { showDenied(user.email); return; }
+    state.admin = access.admin;
+    $('#admin-link').hidden = !state.admin;
+    if (state.admin) store.watchPeople(onPeople);
+    $('#menu-btn').textContent = (user.displayName || user.email).trim()[0].toUpperCase() || '?';
     $('#menu-email').textContent = user.email;
     body.dataset.state = 'app';
     store.subscribe(onRecipes, (err) => {
-      if (err && err.code === 'permission-denied') { $('#denied-email').textContent = user.email; body.dataset.state = 'denied'; }
+      if (err && err.code === 'permission-denied') showDenied(user.email);
       else toast('Lost connection to the recipe box. Changes will sync when it is back');
     });
     route();
   });
+}
+
+// Strip the one-time code from the address bar once it has been used (or failed)
+const cleanUrl = () => history.replaceState(null, '', location.pathname + location.hash);
+
+async function finishLink(email) {
+  try {
+    await store.finishLink(email);
+    cleanUrl();
+    return true;
+  } catch (e) {
+    const used = e && (e.code === 'auth/invalid-action-code' || e.code === 'auth/expired-action-code');
+    if (e && e.code === 'auth/invalid-email') { $('#confirm-error').textContent = 'That is not the address the link was sent to.'; return false; }
+    cleanUrl();
+    body.dataset.state = 'signin';
+    $('#signin-error').textContent = used ? 'That link has expired or was already used. Send a new one.' : `Sign-in did not work (${(e && e.code) || 'unknown error'}).`;
+    return false;
+  }
+}
+
+async function showDenied(email) {
+  $('#denied-email').textContent = email;
+  body.dataset.state = 'denied';
+  const req = await store.myRequest(email);
+  const btn = $('#request-btn');
+  btn.hidden = !!req;
+  $('#denied-msg').textContent = !req ? 'is not on the list yet. Ask for access and Piers can approve it.'
+    : req.status === 'blocked' ? 'does not have access to this recipe box.'
+    : 'has asked for access. You can sign in once Piers approves it.';
+}
+
+function onPeople(people) {
+  state.people = people;
+  const pending = people.requests.filter((r) => r.status === 'pending').length;
+  $('#admin-badge').hidden = !pending;
+  $('#admin-badge').textContent = String(pending);
+  if (pending) $('#menu-btn').dataset.pending = ''; else delete $('#menu-btn').dataset.pending;
+  if (state.route.name === 'admin') renderPeople();
 }
 
 function onRecipes(list) {
@@ -202,6 +302,7 @@ function parseHash() {
   if (p[0] === 'edit' && p[1]) return { name: 'form', id: decode(p[1]) };
   if (p[0] === 'add') return { name: 'form' };
   if (p[0] === 'find') return { name: 'find' };
+  if (p[0] === 'admin') return { name: 'admin' };
   return { name: 'list' };
 }
 
@@ -212,10 +313,12 @@ function route() {
   releaseWake();
   const prev = state.route;
   const r = parseHash();
+  if (r.name === 'admin' && !state.admin) { location.replace('#/'); return; }
   state.route = r;
   if (r.name === 'list' || r.name === 'find') state.pane1 = r.name;
   body.dataset.pane1 = state.pane1;
-  body.dataset.pane2 = r.name === 'detail' ? 'detail' : r.name === 'form' ? 'form' : 'none';
+  body.dataset.pane2 = r.name === 'detail' ? 'detail' : r.name === 'form' ? 'form' : r.name === 'admin' ? 'admin' : 'none';
+  if (r.name === 'admin') { $('#menu').close(); renderAdmin(); }
   for (const a of document.querySelectorAll('.tabs a')) {
     const tab = a.dataset.tab;
     const current = tab === 'add' ? r.name === 'form' && !r.id : (r.name === 'list' || r.name === 'find') ? tab === r.name : tab === state.pane1 && r.name === 'detail';
@@ -432,7 +535,7 @@ function renderDetail(id) {
     ...(r.links || []).map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.label })),
   ];
   const hasBody = (r.ingredients && r.ingredients.length) || (r.steps && r.steps.length);
-  el.replaceChildren(
+  el.replaceChildren(...[
     h('div', { class: 'd-top' }, backBtn(), h('span', { class: 'd-cat' }, h('span', { class: 'dot' }), r.category || 'Added')),
     r.image ? h('div', { class: 'd-hero' }, h('img', { src: r.image, alt: '', referrerpolicy: 'no-referrer', decoding: 'async', onerror: (e) => e.target.parentElement.remove() })) : null,
     h('header', { class: 'd-head' }, h('h1', { class: 'd-name', id: 'd-name', text: r.name }), h('div', { class: 'd-facts' }, facts)),
@@ -446,7 +549,7 @@ function renderDetail(id) {
       h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Edit recipe' }),
       'wakeLock' in navigator ? h('button', { type: 'button', class: 'btn wake', 'aria-pressed': 'false', onclick: toggleWake, text: 'Keep screen on' }) : null,
       h('button', { type: 'button', class: 'btn btn-danger', onclick: () => confirmDelete(r), text: 'Delete' })),
-  );
+  ].filter(Boolean));
 }
 
 const sig = (r) => JSON.stringify([r.name, r.category, r.image, r.ingredients, r.steps, r.tags, r.servings, r.totalTime, r.sourceUrl, r.links]);
@@ -724,7 +827,139 @@ async function scrape(url) {
   } catch { throw new Error('Could not reach the recipe fetcher. Check your connection.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !Array.isArray(data.recipes) || !data.recipes.length) throw new Error(data.error || 'No recipe found on that page. Add it by hand instead.');
+  // The Worker tidies these too; doing it here as well covers an older deployed Worker
+  const tidy = (v) => (Array.isArray(v) ? v.map((x) => tidyLine(String(x))).filter(Boolean) : []);
+  data.recipes = data.recipes.map((r) => ({ ...r, ingredients: tidy(r.ingredients), steps: tidy(r.steps), servings: tidyServings(r.servings) }));
   return data;
+}
+
+// ---------- Admin (shown to admins only; the rules enforce it) ----------
+const when = (t) => {
+  const ms = t && (t.toMillis ? t.toMillis() : t);
+  return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+};
+const FB_CONSOLE = `https://console.firebase.google.com/project/${firebaseConfig.projectId}`;
+const outLink = (href, text) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener noreferrer', text });
+
+// Destructive admin actions take two clicks: the first arms the button for a few seconds
+function armedButton(label, run) {
+  let armed = false, timer;
+  const b = h('button', { type: 'button', class: 'btn', text: label, onclick: async () => {
+    if (!armed) {
+      armed = true; b.textContent = `Confirm ${label.toLowerCase()}`; b.classList.add('btn-danger');
+      timer = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('btn-danger'); }, 4000);
+      return;
+    }
+    clearTimeout(timer); b.disabled = true;
+    try { await run(); } catch (e) { toast(`Did not work: ${(e && e.code) || 'check your connection'}`); b.disabled = false; }
+  } });
+  return b;
+}
+
+function renderAdmin() {
+  const err = h('p', { class: 'field-error', role: 'alert' });
+  const email = h('input', { type: 'email', autocomplete: 'off', inputmode: 'email', placeholder: 'name@example.com', required: true });
+  const name = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Optional', maxlength: 80 });
+  const addForm = h('form', { class: 'add-person', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    err.textContent = '';
+    const em = email.value.trim().toLowerCase();
+    if (!EMAIL_RE.test(em)) { err.textContent = 'Enter a full email address.'; return; }
+    if (state.people.allowed.some((a) => a.id === em)) { err.textContent = 'They already have access.'; return; }
+    const btn = addForm.querySelector('button'); btn.disabled = true;
+    try {
+      await store.addPerson(em, name.value.trim());
+      email.value = ''; name.value = '';
+      toast(`Added ${em}`);
+    } catch (x) { err.textContent = `Could not add them (${(x && x.code) || 'check your connection'}).`; }
+    finally { btn.disabled = false; }
+  } },
+  h('label', {}, h('span', { class: 'label', text: 'Email' }), email),
+  h('label', {}, h('span', { class: 'label', text: 'Name' }), name),
+  h('button', { type: 'submit', class: 'btn btn-primary', text: 'Add' }));
+
+  const rs = state.recipes;
+  const full = rs.filter((r) => r.ingredients.length && r.steps.length).length;
+  const stat = (n, label) => h('div', { class: 'stat' }, h('b', { text: String(n) }), h('span', { text: label }));
+  const checkOut = h('span', { class: 'check-result', role: 'status' });
+
+  $('#admin-view').replaceChildren(h('div', { class: 'admin' },
+    h('div', { class: 'd-top' }, backBtn()),
+    h('h1', { text: 'Admin' }),
+    h('section', { class: 'admin-section' },
+      h('h2', { text: 'Add someone' }),
+      h('p', { class: 'hint', text: 'Google accounts can use \u2018Sign in with Google\u2019. Any other address uses \u2018Get a sign-in link by email\u2019. The free Firebase plan sends at most 5 sign-in emails a day, shared by everyone.' }),
+      addForm, err),
+    h('section', { class: 'admin-section' }, h('h2', { id: 'ap-pending-h' }), h('ul', { class: 'people', id: 'ap-pending' })),
+    h('section', { class: 'admin-section' }, h('h2', { id: 'ap-allowed-h' }), h('ul', { class: 'people', id: 'ap-allowed' })),
+    h('section', { class: 'admin-section', id: 'ap-blocked-s' }, h('h2', { id: 'ap-blocked-h' }),
+      h('p', { class: 'hint', text: 'Blocked people cannot sign in or ask again until you unblock them.' }), h('ul', { class: 'people', id: 'ap-blocked' })),
+    h('section', { class: 'admin-section' },
+      h('h2', { text: 'Recipe box' }),
+      h('div', { class: 'stats' },
+        stat(rs.length, 'recipes'), stat(rs.filter((r) => r.cooked).length, 'cooked'), stat(rs.filter((r) => r.rating).length, 'rated'),
+        stat(full, 'with full method'), stat(rs.length - full, 'missing details'))),
+    h('section', { class: 'admin-section' },
+      h('h2', { text: 'Recipe fetcher' }),
+      h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019. Each person can fetch 20 pages a minute.' }),
+      h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check it works', onclick: () => checkFetcher(checkOut) }), checkOut)),
+    h('section', { class: 'admin-section' },
+      h('h2', { text: 'Behind the scenes' }),
+      h('div', { class: 'link-list' },
+        outLink(`${FB_CONSOLE}/authentication/users`, 'Sign-ins'),
+        outLink(`${FB_CONSOLE}/firestore/databases/-default-/data`, 'Database'),
+        outLink(`${FB_CONSOLE}/firestore/databases/-default-/security/rules`, 'Access rules'),
+        outLink(`${FB_CONSOLE}/usage`, 'Usage'),
+        outLink('https://dash.cloudflare.com/', 'Cloudflare'),
+        outLink('https://github.com/pjcc/recipes', 'Code')))));
+  renderPeople();
+}
+
+function renderPeople() {
+  if (!$('#ap-allowed')) return;
+  const me = state.user.email.toLowerCase();
+  const { allowed, requests } = state.people;
+  const pending = requests.filter((r) => r.status === 'pending');
+  const blocked = requests.filter((r) => r.status === 'blocked');
+  const row = (email, name, meta, actions, pill) => h('li', { class: 'person' },
+    h('div', { class: 'person-who' },
+      h('div', { class: 'person-email' }, email, pill ? h('span', { class: 'pill', text: pill }) : null),
+      h('div', { class: 'person-meta', text: [name, meta].filter(Boolean).join(' \u00b7 ') })),
+    h('div', { class: 'person-actions' }, actions));
+  const empty = (text) => h('li', { class: 'person-meta', text });
+
+  $('#ap-pending-h').textContent = pending.length ? `Waiting for approval (${pending.length})` : 'Waiting for approval';
+  $('#ap-pending').replaceChildren(...(pending.length ? pending.map((r) => row(r.id, r.name, `asked ${when(r.createdAt)}`, [
+    h('button', { type: 'button', class: 'btn btn-primary', text: 'Approve', onclick: (e) => { e.currentTarget.disabled = true; store.addPerson(r.id, r.name).then(() => toast(`Approved ${r.id}`), () => toast('Could not approve. Try again')); } }),
+    armedButton('Block', () => store.block(r.id, r.name)),
+  ])) : [empty('Nobody is waiting. People who sign in without access can ask from the sign-in screen.')]));
+
+  const sorted = [...allowed].sort((a, b) => (b.admin === true) - (a.admin === true) || a.id.localeCompare(b.id));
+  $('#ap-allowed-h').textContent = `Has access (${allowed.length})`;
+  $('#ap-allowed').replaceChildren(...sorted.map((a) => row(a.id, a.name,
+    a.addedBy ? `added by ${a.addedBy === me ? 'you' : a.addedBy}${a.addedAt ? ` on ${when(a.addedAt)}` : ''}` : '',
+    a.id === me ? [] : [armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))],
+    a.id === me ? 'You' : a.admin === true ? 'Admin' : '')));
+
+  $('#ap-blocked-s').hidden = !blocked.length;
+  $('#ap-blocked-h').textContent = `Blocked (${blocked.length})`;
+  $('#ap-blocked').replaceChildren(...blocked.map((r) => row(r.id, r.name, r.decidedAt ? `blocked ${when(r.decidedAt)}` : '',
+    [armedButton('Unblock', () => store.unblock(r.id))])));
+}
+
+async function checkFetcher(out) {
+  out.textContent = 'Checking\u2026';
+  try {
+    const res = await fetch(SCRAPE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await store.idToken()}` },
+      body: JSON.stringify({ url: 'https://example.com/' }),
+    });
+    out.textContent = res.status === 422 ? 'Working: it accepted your sign-in and fetched a test page'
+      : res.status === 401 ? 'It answered, but refused your sign-in'
+      : res.status === 429 ? 'Working, but busy: try again in a minute'
+      : `Unexpected answer (${res.status})`;
+  } catch { out.textContent = 'Not reachable from here'; }
 }
 
 // ---------- Menu: export / import / sign out ----------
@@ -737,6 +972,40 @@ $('#signin-btn').addEventListener('click', async () => {
   }
 });
 $('#denied-signout').addEventListener('click', () => store.signOut());
+
+const EMAIL_RE = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
+$('#email-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('#email-input').value.trim().toLowerCase();
+  const btn = e.currentTarget.querySelector('button');
+  $('#signin-error').textContent = '';
+  if (!EMAIL_RE.test(email)) { $('#signin-error').textContent = 'Enter a full email address.'; return; }
+  btn.disabled = true;
+  try {
+    await store.sendLink(email);
+    e.currentTarget.hidden = true;
+    $('#email-sent').hidden = false;
+    $('#email-sent').textContent = `Sign-in link sent to ${email}. Open it on this device. It can take a minute, and may land in spam.`;
+  } catch (err) {
+    $('#signin-error').textContent = err && err.code === 'auth/quota-exceeded'
+      ? 'Too many sign-in emails today. Try again tomorrow, or use Google.'
+      : `Could not send the link (${(err && err.code) || 'unknown error'}).`;
+  } finally { btn.disabled = false; }
+});
+$('#confirm-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('#confirm-input').value.trim().toLowerCase();
+  $('#confirm-error').textContent = '';
+  if (!EMAIL_RE.test(email)) { $('#confirm-error').textContent = 'Enter a full email address.'; return; }
+  await finishLink(email);
+});
+$('#request-btn').addEventListener('click', async (e) => {
+  e.currentTarget.disabled = true;
+  try {
+    await store.requestAccess(state.user.email, state.user.displayName || '');
+    showDenied(state.user.email);
+  } catch { toast('Could not send the request. Try again'); e.currentTarget.disabled = false; }
+});
 $('#signout-btn').addEventListener('click', () => { flushNotes(); store.signOut(); });
 
 $('#export-btn').addEventListener('click', () => {

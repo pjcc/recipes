@@ -29,16 +29,37 @@
       <h1 class="gate-title">Recipes</h1>
       <p class="gate-text" data-show="boot">Opening the recipe tin…</p>
       <div data-show="signin">
-        <p class="gate-text">The household recipe box. Sign in with the Google account Piers added.</p>
         <button type="button" class="btn btn-google" id="signin-btn">
           <svg viewBox="0 0 48 48" aria-hidden="true" class="g-logo"><use href="icons/sprite.svg#google"/></svg>
           Sign in with Google
         </button>
+        <p class="gate-or"><span>or</span></p>
+        <form class="email-form" id="email-form" novalidate>
+          <label class="label" for="email-input">Get a sign-in link by email</label>
+          <div class="email-row">
+            <input type="email" id="email-input" autocomplete="email" inputmode="email" placeholder="you@example.com" enterkeyhint="send" required>
+            <button type="submit" class="btn btn-primary">Send link</button>
+          </div>
+        </form>
+        <p class="gate-text gate-sent" id="email-sent" role="status" hidden></p>
         <p class="gate-error" id="signin-error" role="alert"></p>
       </div>
+      <div data-show="confirm">
+        <form class="email-form" id="confirm-form" novalidate>
+          <label class="label" for="confirm-input">Confirm the email address the link was sent to</label>
+          <div class="email-row">
+            <input type="email" id="confirm-input" autocomplete="email" inputmode="email" placeholder="you@example.com" enterkeyhint="go" required>
+            <button type="submit" class="btn btn-primary">Sign in</button>
+          </div>
+        </form>
+        <p class="gate-error" id="confirm-error" role="alert"></p>
+      </div>
       <div data-show="denied">
-        <p class="gate-text"><strong id="denied-email"></strong> is not on the list yet. Ask Piers to add it, then sign in again.</p>
-        <button type="button" class="btn" id="denied-signout">Use a different account</button>
+        <p class="gate-text"><strong id="denied-email"></strong> <span id="denied-msg">is not on the list yet.</span></p>
+        <div class="gate-buttons">
+          <button type="button" class="btn btn-primary" id="request-btn" hidden>Ask for access</button>
+          <button type="button" class="btn" id="denied-signout">Use a different account</button>
+        </div>
       </div>
     </div>
   </div>
@@ -66,22 +87,22 @@
               <input type="search" id="q" placeholder="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">
             </label>
             <div class="chips" id="cat-chips" role="group" aria-label="Category"></div>
-            <div class="filter-row">
-              <div class="chips" role="group" aria-label="Status" id="status-chips">
-                <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
-                <button type="button" class="chip" data-status="untried" aria-pressed="false">Not tried yet</button>
-                <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
-              </div>
-              <label class="sort"><span class="visually-hidden">Sort</span>
-                <select id="sort">
-                  <option value="az">A to Z</option>
-                  <option value="rating">Best rated</option>
-                  <option value="recent">Recently changed</option>
-                </select>
-              </label>
+            <div class="chips" role="group" aria-label="Status" id="status-chips">
+              <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
+              <button type="button" class="chip" data-status="untried" aria-pressed="false">Not tried yet</button>
+              <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
             </div>
           </div>
-          <p class="count" id="list-count" aria-live="polite"></p>
+          <div class="count-row">
+            <p class="count" id="list-count" aria-live="polite"></p>
+            <label class="sort"><span class="visually-hidden">Sort</span>
+              <select id="sort">
+                <option value="az">A to Z</option>
+                <option value="rating">Best rated</option>
+                <option value="recent">Recently changed</option>
+              </select>
+            </label>
+          </div>
           <ul class="cards" id="list"></ul>
         </div>
 
@@ -108,6 +129,7 @@
         </div>
         <article class="view view-detail" id="detail" aria-labelledby="d-name"></article>
         <div class="view view-form" id="form-view"></div>
+        <div class="view view-admin" id="admin-view"></div>
       </section>
     </main>
   </div>
@@ -117,6 +139,7 @@
     <h1 id="menu-title" class="dialog-title">Account</h1>
     <p class="menu-email" id="menu-email"></p>
     <div class="menu-actions">
+      <a class="btn" id="admin-link" href="#/admin" hidden>Admin<span class="badge" id="admin-badge" hidden></span></a>
       <button type="button" class="btn" id="export-btn">Export backup (JSON)</button>
       <label class="btn file-btn">Import recipes (JSON)<input type="file" id="import-file" accept="application/json,.json" class="visually-hidden"></label>
       <button type="button" class="btn" id="signout-btn">Sign out</button>
