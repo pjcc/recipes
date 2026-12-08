@@ -40,7 +40,7 @@ The Worker holds no secrets. It only answers signed-in users whose email is in `
 
 ## Later
 
-- **People**: account menu > **Admin**. Add an address before telling them to sign in, or approve them when they ask from the sign-in screen. Block keeps someone out and stops them asking again. Nobody can remove their own access, so an admin cannot lock themselves out
+- **People**: account menu > **Admin**. Add an address, then press **Invite** to email them a sign-in link (or tell them to sign in themselves), or approve them when they ask from the sign-in screen. An invitee types their address once when they open the link, because their device did not send it. Block keeps someone out and stops them asking again. Nobody can remove their own access, so an admin cannot lock themselves out
 - **Another admin**: add them from the Admin page, then add `admin` = `true` (boolean) to their `allowed` document in the console
 - **Email links not arriving**: check spam, then the 5-a-day Spark limit (the app says so when it is hit). Google sign-in always works for Google accounts
 - **Back up**: account menu > **Export backup (JSON)**. The same file can be imported back
