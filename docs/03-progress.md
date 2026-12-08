@@ -18,3 +18,8 @@
 - Security second pass done (see 02-review); rules tests 41/41; Worker refusal paths verified locally
 - SETUP.md and README.md written
 - Remaining for Piers: Firebase project + config.js, wrangler deploy, create pjcc/recipes + Pages, import data/seed.json
+- Deployed (via Claude in Chrome): Firebase project `recipes-d1e8b` (Spark, Analytics and Gemini off), Google sign-in, `piers.qa` authorised, Firestore `europe-west2` production mode, rules published (byte-identical to the file), `allowed/<Piers>` added, web app registered, `config.js` filled, API key restricted to `piers.qa/*`, `recipes-d1e8b.firebaseapp.com/*`, `localhost:8080/*`
+- Repo `pjcc/recipes` created (public), Pages on from `main` root, live at https://piers.qa/recipes/
+- First real sign-in failed: CSP `script-src https://apis.google.com/js/` blocks the gapi loader (`apis.google.com/_/scs/...`). Fixed in PR #1 (whole host), verified by signing in on localhost
+- Seed imported through the app: 63 recipes in Firestore
+- Remaining for Piers: merge PR #1, `npx wrangler deploy` in `worker/`, kill the orphaned wrangler/workerd processes, add any other people under `allowed/`
