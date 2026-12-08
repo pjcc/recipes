@@ -236,6 +236,7 @@ body[data-pane2=admin] .view-admin { display: block; }
   display: grid; place-items: center; background: color-mix(in oklab, var(--tab, var(--cat-added)) 45%, var(--card));
   font: 1.4rem/1 var(--serif); color: var(--ink);
 }
+.thumb-emoji { font: 1.75rem/1 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
 .card-name { font: 1.06rem/1.25 var(--serif); }
 .card-meta { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: center; margin-block-start: .25rem; font-size: .8rem; color: var(--muted); }
 .card-tags { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
@@ -383,6 +384,13 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 .check-result { font-size: .9rem; }
 .dialog-buttons { display: flex; gap: .5rem; justify-content: flex-end; margin-block-start: 1rem; }
 .inspiration { margin-block-end: 1rem; }
+.source-list { margin: .25rem 0 .75rem; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }
+.source-list a { color: var(--ink); }
+.source-list .n { color: var(--muted); font-size: .85em; }
+.source-sub { margin: .5rem 0 0; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.fill-failed { margin-block-start: .75rem; font-size: .9rem; }
+.fill-failed summary { cursor: pointer; color: var(--muted); }
+.fill-failed ul { margin: .5rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }
 .inspiration summary { cursor: pointer; font-weight: 600; min-block-size: var(--target); display: flex; align-items: center; gap: .5rem; list-style: none; }
 .inspiration summary::-webkit-details-marker { display: none; }
 /* display:flex drops the native marker, so draw one: it shows this opens */

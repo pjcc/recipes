@@ -1,8 +1,8 @@
 // Quick checks for lib.js against the real seed. Usage: node tools/test-lib.mjs [data/seed.json]
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags } from '../lib.js';
-import { tidyLine, tidyServings, guessTag } from '../worker/src/parse.js';
+import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji } from '../lib.js';
+import { tidyLine, tidyServings, guessTag, parseRecipes } from '../worker/src/parse.js';
 
 const seed = JSON.parse(await readFile(process.argv[2] || 'data/seed.json', 'utf8'));
 const R = seed.recipes;
@@ -51,4 +51,26 @@ assert.equal(tidyServings('2 -3'), '2-3');
 assert.deepEqual(cleanRecipe({ name: 'x', tags: ['Bicarbonate soda )', 'Aubergine (eggplant)'] }).tags, ['Bicarbonate soda', 'Aubergine (eggplant)']);
 assert.equal(cleanRecipe(byName('Easy Ginger Cake (Vegan)')).ingredients.some((l) => l.includes('((')), false);
 assert.equal(guessTag('4 cups green cabbage (, finely shredded (Note 3))'), 'Green cabbage');
+// Emoji fallback: dish type in the name first, then the first main ingredient
+assert.equal(dishEmoji({ name: 'Mushroom and leek pie', tags: ['Mushrooms', 'Leek'] }), '🥧');
+assert.equal(dishEmoji({ name: 'Asian coleslaw', tags: ['Red cabbage'] }), '🥗');
+assert.equal(dishEmoji({ name: 'Chicken and apricots', tags: ['Quorn chicken'] }), '🍗');
+assert.equal(dishEmoji({ name: 'Mystery', tags: [] }), '🍽️');
+const noEmoji = R.filter((r) => dishEmoji(r) === '🍽️').map((r) => r.name);
+console.log('no emoji     ->', noEmoji.length ? noEmoji.join(', ') : 'none');
+// Text fallback for blog posts with no recipe markup ('Ingredients:' ... 'Directions:')
+const blog = `<html><head><title>Happy new year | A blog</title></head><body><div class="post-body">
+<p>Lots happened this year.</p><img src="https://img.example/pesto.jpg" width="400"><b>Artichoke Lemon Pesto</b><br>
+Ingredients:<br>1 can artichoke hearts<br>1/2 cup olive oil<br>6 cloves garlic, peeled<br>Directions:<br>
+Put everything in a food processor and pulse.<br>Note: great as a dip.<br>Posted by Someone</div></body></html>`;
+const [fromBlog] = parseRecipes(blog, 'https://blog.example/post');
+assert.equal(fromBlog.name, 'Artichoke Lemon Pesto');
+assert.deepEqual(fromBlog.ingredients, ['1 can artichoke hearts', '1/2 cup olive oil', '6 cloves garlic, peeled']);
+assert.deepEqual(fromBlog.steps, ['Put everything in a food processor and pulse.']);
+assert.equal(fromBlog.image, 'https://img.example/pesto.jpg');
+assert.equal(parseRecipes('<p>Ingredients</p><p>just one line</p><p>Method</p><p>x</p>', 'https://x.example/').length, 0, 'one line is not a list');
+for (const bomb of ['<p'.repeat(1500000), '<!--'.repeat(700000), 'Ingredients\n'.repeat(250000)]) {
+  const t0 = Date.now(); parseRecipes(bomb, 'https://x.example/');
+  assert.ok(Date.now() - t0 < 2000, `hostile page took ${Date.now() - t0} ms`);
+}
 console.log('all assertions passed');

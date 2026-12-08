@@ -220,7 +220,125 @@ function parseRaw(html, base) {
   }
   // Microdata fallback uses regexes, so only on pages of a sane size
   const md = html.length <= 1500000 ? fromMicrodata(html, base) : null;
-  return md ? [md] : [];
+  if (md) return [md];
+  const tx = fromText(html, base);
+  return tx ? [tx] : [];
+}
+
+// Title and share image for any page, recipe or not (used when no recipe is found)
+export function pageMeta(html, base) {
+  return { title: pageTitle(html), image: ogImage(html, base) };
+}
+
+// Cut out every <tag ...>...</tag> body with indexOf, so an unclosed tag costs
+// one scan rather than a regex retry from every position
+function dropBlocks(html, tag) {
+  const lower = html.toLowerCase();
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const start = lower.indexOf(`<${tag}`, i);
+    if (start < 0) break;
+    const end = lower.indexOf(`</${tag}`, start);
+    out.push(html.slice(i, start));
+    if (end < 0) { i = html.length; break; }
+    const close = lower.indexOf('>', end);
+    i = close < 0 ? html.length : close + 1;
+  }
+  out.push(html.slice(i));
+  return out.join(' ');
+}
+
+// Visible text, one block element per line. [^<>] keeps every regex here linear:
+// a match attempt stops at the next bracket, so no character is rescanned
+export function textLines(html) {
+  let s = String(html || '').slice(0, 3 * 1024 * 1024);
+  for (const t of ['script', 'style', 'noscript', 'template', 'svg']) s = dropBlocks(s, t);
+  const lower = s.toLowerCase();
+  const parts = [];
+  let i = 0;
+  for (;;) { // HTML comments
+    const a = lower.indexOf('<!--', i);
+    if (a < 0) break;
+    const b = lower.indexOf('-->', a + 4);
+    parts.push(s.slice(i, a));
+    i = b < 0 ? s.length : b + 3;
+  }
+  parts.push(s.slice(i));
+  s = parts.join(' ');
+  s = s.replace(/<\/?(?:br|p|li|div|h[1-6]|tr|ul|ol|section|article|header|footer|blockquote|table|dt|dd)\b[^<>]*>/gi, '\n');
+  s = s.replace(/<[^<>]*>/g, ' ');
+  s = decodeEntities(decodeEntities(s)).replace(/<[^<>]*>/g, ' ');
+  return s.split('\n')
+    .map((l) => l.replace(/[\u0000-\u001f\u007f\u00a0\u2000-\u200d\u202f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, 20000);
+}
+
+// Last resort for blogs with no recipe markup at all: an 'Ingredients' heading,
+// a list, then a 'Directions'/'Method' heading and the steps
+const ING_HEAD = /^(?:the\s+)?ingredients?\b(?:\s+(?:for|you'?ll need)\b[^:]{0,30})?\s*:?$/i;
+const METHOD_HEAD = /^(?:directions?|method|instructions?|preparation|steps|how to make(?: it)?|to make)\b[^:]{0,25}:?$/i;
+const STOP = /^(?:notes?|tips?|posted by|labels?|share|comments?|print\b|enjoy|related|newer post|older post|subscribe|source|adapted|nutrition|leave a (?:comment|reply)|you might also|pin it|jump to)\b/i;
+
+function fromText(html, base) {
+  const lines = textLines(html);
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].length > 60 || !ING_HEAD.test(lines[i])) continue;
+    const ingredients = [];
+    let j = i + 1, method = -1;
+    for (; j < lines.length && j <= i + 80; j++) {
+      const l = lines[j];
+      if (l.length <= 40 && METHOD_HEAD.test(l)) { method = j; break; }
+      if (l.length > 200) break; // prose, not a list
+      ingredients.push(l);
+    }
+    if (method < 0 || ingredients.length < 2 || ingredients.length > 60) continue;
+    const steps = [];
+    for (let k = method + 1; k < lines.length && steps.length < 30; k++) {
+      const l = lines[k];
+      if (STOP.test(l) || ING_HEAD.test(l)) break;
+      steps.push(l);
+    }
+    if (!steps.length) continue;
+    // The recipe's own name is usually the short line just above 'Ingredients'
+    let name = '';
+    for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
+      const l = lines[k];
+      if (l.length >= 3 && l.length <= 80 && !/[:.!?]$/.test(l) && !STOP.test(l)) { name = l; break; }
+    }
+    return {
+      name: clean(name || pageTitle(html), MAX.name),
+      ingredients: dedupe(ingredients.map((l) => clean(l, MAX.line)).filter(Boolean)).slice(0, MAX.lines),
+      steps: dedupe(steps.map((l) => clean(l, MAX.step)).filter(Boolean)).slice(0, MAX.steps),
+      servings: '', totalTime: '', image: ogImage(html, base) || nearbyImage(html, base),
+    };
+  }
+  return null;
+}
+
+// Blogs often have no share image but put the dish photo just above the recipe:
+// take the last plausible <img> before the word 'Ingredients' (or the first after)
+function nearbyImage(html, base) {
+  const lower = html.toLowerCase();
+  const at = lower.indexOf('ingredients', lower.indexOf('<body'));
+  if (at < 0) return '';
+  const from = Math.max(0, at - 40000);
+  const re = /<img\b[^<>]{0,2000}>/gi;
+  re.lastIndex = from;
+  let before = '', after = '', m, n = 0;
+  while ((m = re.exec(html)) && m.index < at + 8000 && n++ < 200) {
+    const tag = m[0];
+    if (/logo|header|icon|avatar|emoji|sprite|badge|pixel|spacer|gravatar|button/i.test(tag)) continue;
+    const w = /\bwidth=["']?(\d+)/i.exec(tag);
+    if (w && +w[1] < 150) continue;
+    const src = /\bsrc=["']([^"']+)["']/i.exec(tag);
+    // Old posts often link images over http; the app only shows https, so ask for that
+    const u = src ? safeUrl(decodeEntities(src[1]), base).replace(/^http:\/\//, 'https://') : '';
+    if (!u.startsWith('https://')) continue;
+    if (m.index < at) before = u; else { after = u; break; }
+  }
+  return before || after;
 }
 
 // Suggest short ingredient names ('2 tbsp olive oil, divided' -> 'Olive oil')

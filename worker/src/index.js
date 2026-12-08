@@ -1,4 +1,6 @@
-// recipes-scrape: POST /scrape {url} -> {recipe} for approved users only.
+// recipes-scrape, for approved users only:
+//   POST /scrape {url}  -> {recipes, sourceUrl}; with no recipe, 422 plus the page's title and image
+//   POST /photo  {q}    -> {image, credit} from Openverse (openly licensed photos), or 404
 //
 // Auth: the caller's Firebase ID token is forwarded to Firestore to read
 // allowed/<email>. Firestore verifies the token (signature, expiry, project)
@@ -6,7 +8,7 @@
 // payload we decode without verifying cannot claim someone else's email.
 // One allowlist (Firestore), no secrets here.
 
-import { parseRecipes } from './parse.js';
+import { parseRecipes, pageMeta } from './parse.js';
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
@@ -35,7 +37,7 @@ export default {
     });
 
     const url = new URL(request.url);
-    if (url.pathname !== '/scrape' || request.method !== 'POST') return reply(404, { error: 'Not found' });
+    if ((url.pathname !== '/scrape' && url.pathname !== '/photo') || request.method !== 'POST') return reply(404, { error: 'Not found' });
     // Unconditional: a missing Origin (curl, scripts) is refused too. The auth check below is the real gate
     if (!cors['Access-Control-Allow-Origin']) return reply(403, { error: 'Origin not allowed' });
 
@@ -49,25 +51,67 @@ export default {
     const who = await approvedEmail(token, env.FIREBASE_PROJECT_ID);
     if (!who) return reply(401, { error: 'Sign in with an approved account' });
 
-    let target;
-    try {
-      const body = await request.json();
-      target = checkTarget(body && body.url);
-    } catch {
-      return reply(400, { error: 'Send JSON: {"url": "https://..."}' });
+    let body;
+    try { body = await request.json(); } catch { return reply(400, { error: 'Send JSON' }); }
+
+    if (url.pathname === '/photo') {
+      const q = typeof (body && body.q) === 'string' ? body.q.replace(/\s+/g, ' ').trim() : '';
+      if (q.length < 2 || q.length > 120) return reply(400, { error: 'Send {"q": "recipe name"}' });
+      try {
+        const found = await findPhoto(q);
+        return found ? reply(200, found) : reply(404, { error: 'No matching photo found' });
+      } catch (e) {
+        return reply(e.status === 429 ? 503 : 502, { error: e.status === 429 ? 'Photo search is busy. Try again later' : 'Photo search did not answer' });
+      }
     }
+
+    const target = checkTarget(body && body.url);
     if (!target) return reply(400, { error: 'That is not a public web address' });
 
     try {
       const { html, finalUrl } = await fetchPage(target);
       const found = parseRecipes(html, finalUrl);
-      if (!found.length) return reply(422, { error: 'No recipe found on that page. Add it by hand instead', sourceUrl: finalUrl });
+      if (!found.length) return reply(422, { error: 'No recipe found on that page. Add it by hand instead', sourceUrl: finalUrl, ...pageMeta(html, finalUrl) });
       return reply(200, { recipes: found.slice(0, 5), sourceUrl: finalUrl });
     } catch (e) {
       return reply(502, { error: e.expose ? e.message : 'Could not fetch that page' });
     }
   },
 };
+
+// Openverse: openly licensed photos (Flickr, Wikimedia and others), no key needed.
+// Its search is loose ('artichoke pesto' also returns a photo titled 'tingting at
+// google'), so only a result whose title shares most of the name's words is used
+const STOPWORDS = new Set(['and', 'with', 'the', 'for', 'from', 'recipe', 'easy', 'best', 'quick', 'simple', 'homemade', 'new', 'old', 'my', 'mum', 'mums', 'style']);
+const words = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .split(/[^a-z]+/).filter((w) => w.length > 2 && !STOPWORDS.has(w)).map((w) => w.replace(/(?:es|s)$/, ''));
+
+export async function findPhoto(q) {
+  const want = [...new Set(words(q))];
+  if (!want.length) return null;
+  const api = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(want.join(' '))}&page_size=20&mature=false`;
+  const res = await fetch(api, {
+    headers: { 'User-Agent': UA, Accept: 'application/json' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    cf: { cacheTtl: 86400, cacheEverything: true },
+  });
+  if (!res.ok) { const e = new Error('openverse'); e.status = res.status; throw e; }
+  const data = await res.json();
+  let best = null, bestScore = 0;
+  for (const r of (data && Array.isArray(data.results) ? data.results : [])) {
+    const img = typeof r.url === 'string' && r.url.startsWith('https://') && r.url.length <= 1000 ? r.url : '';
+    const page = typeof r.foreign_landing_url === 'string' && /^https?:\/\//.test(r.foreign_landing_url) ? r.foreign_landing_url.slice(0, 1000) : '';
+    if (!img || !page) continue;
+    const have = new Set(words(r.title));
+    const score = want.filter((w) => have.has(w)).length / want.length;
+    if (score > bestScore) { best = { r, img, page }; bestScore = score; }
+  }
+  // Most of the name's words, and always at least one
+  if (!best || bestScore < (want.length <= 2 ? 0.5 : 0.6)) return null;
+  const lic = `CC ${String(best.r.license || '').toUpperCase()} ${best.r.license_version || ''}`.replace(/CC PDM|CC CC0/, 'public domain').trim();
+  const by = String(best.r.creator || 'unknown').replace(/\s+/g, ' ').slice(0, 40);
+  return { image: best.img, credit: { label: `Photo: ${by} (${lic})`.slice(0, 80), url: best.page } };
+}
 
 function fail(message) {
   const e = new Error(message);

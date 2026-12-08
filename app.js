@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji } from './lib.js';
 import { convertText } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 
@@ -297,7 +297,8 @@ function onRecipes(list) {
   renderList();
   renderFind();
   if (state.route.name === 'detail') patchDetail();
-  if (state.route.name === 'admin') renderAdminStats();
+  if (state.route.name === 'admin') { renderAdminStats(); renderFill(); }
+  renderSites();
 }
 
 // ---------- Router ----------
@@ -359,9 +360,10 @@ function renderCats() {
 }
 
 function card(r, extra) {
+  const noPhoto = () => h('span', { class: 'thumb thumb-emoji', 'aria-hidden': 'true', text: dishEmoji(r) });
   const thumb = r.image
-    ? h('img', { class: 'thumb', src: r.image, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: 56, height: 56, onerror: (e) => e.target.replaceWith(h('span', { class: 'thumb', 'aria-hidden': 'true', text: r.name[0] })) })
-    : h('span', { class: 'thumb', 'aria-hidden': 'true', text: r.name[0] });
+    ? h('img', { class: 'thumb', src: r.image, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: 56, height: 56, onerror: (e) => e.target.replaceWith(noPhoto()) })
+    : noPhoto();
   const meta = [
     r.cooked ? h('span', { class: 'stamp' }, icon('check'), 'Cooked') : null,
     r.rating ? h('span', { class: 'stars-mini', 'aria-label': `${r.rating} out of 5`, text: '★'.repeat(r.rating) }) : null,
@@ -554,6 +556,7 @@ function renderDetail(id) {
     h('div', { class: 'd-actions' },
       h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Edit recipe' }),
       'wakeLock' in navigator ? h('button', { type: 'button', class: 'btn wake', 'aria-pressed': 'false', onclick: toggleWake, text: 'Keep screen on' }) : null,
+      r.image ? null : h('button', { type: 'button', class: 'btn', text: 'Find a photo', onclick: (e) => photoInto(r, e.currentTarget) }),
       h('button', { type: 'button', class: 'btn btn-danger', onclick: () => confirmDelete(r), text: 'Delete' })),
   ].filter(Boolean));
 }
@@ -626,7 +629,7 @@ function applyUnits() {
 }
 
 function missingBlock(r) {
-  const fetchable = r.sourceUrl && !/instagram\.com|facebook\.com|tiktok\.com/i.test(r.sourceUrl);
+  const fetchable = FETCHABLE(r.sourceUrl);
   return h('div', { class: 'd-missing' },
     h('p', { text: fetchable ? 'Only the main ingredients are saved for this one. Fetch the full recipe from its link, or add it by hand.' : 'Only the main ingredients are saved for this one. Add the full recipe by hand when you next make it.' }),
     h('div', { class: 'pick-list' },
@@ -637,15 +640,67 @@ function missingBlock(r) {
 async function fetchInto(r, btn) {
   btn.disabled = true; btn.textContent = 'Fetching…';
   try {
-    const res = await scrape(r.sourceUrl);
-    const best = pickByName(res.recipes, r.name);
-    const c = cleanRecipe({ ...r, ...best, name: r.name, tags: r.tags && r.tags.length ? r.tags : guessTags(best.ingredients) });
-    await store.update(r.id, { ingredients: c.ingredients, steps: c.steps, servings: c.servings, totalTime: c.totalTime, image: c.image || r.image || '', tags: c.tags });
-    toast('Recipe fetched');
+    const out = await fillRecipe(r);
+    toast(out.details ? (out.photo ? 'Recipe and photo fetched' : 'Recipe fetched') : out.photo ? `${out.error} Found a photo though` : out.error);
+    if (!out.details) { btn.disabled = false; btn.textContent = 'Fetch recipe from link'; }
   } catch (e) {
     toast(e.message);
     btn.disabled = false; btn.textContent = 'Fetch recipe from link';
   }
+}
+
+async function photoInto(r, btn) {
+  btn.disabled = true; btn.textContent = 'Looking…';
+  try {
+    const p = await findPhoto(r.name);
+    if (!p) { toast('No matching photo found'); btn.disabled = false; btn.textContent = 'Find a photo'; return; }
+    await store.update(r.id, { image: p.image, links: withCredit(r.links, p.credit) });
+    toast('Photo added. The credit is under the title');
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Find a photo'; }
+}
+
+// Openly licensed photos need a credit; it goes in the recipe's links
+function withCredit(links, credit) {
+  const list = Array.isArray(links) ? links.filter((l) => !/^Photo: /.test(l.label)) : [];
+  return credit && list.length < LIMITS.links ? [...list, { label: credit.label, url: credit.url }] : list;
+}
+
+const FETCHABLE = (u) => !!u && !/instagram\.com|facebook\.com|tiktok\.com/i.test(u);
+const needsDetails = (r) => !(r.steps && r.steps.length);
+
+// One recipe: fetch its details from its link if they are missing, keep the
+// page's photo, otherwise search for an openly licensed one. Never replaces
+// anything already filled in. Returns what changed, for the caller to report
+async function fillRecipe(r, { pace } = {}) {
+  const out = { details: false, photo: false, error: '' };
+  const patch = {};
+  let image = r.image || '';
+  let links = r.links || [];
+  if (needsDetails(r) && FETCHABLE(r.sourceUrl)) {
+    try {
+      const res = await scrape(r.sourceUrl);
+      const best = pickByName(res.recipes, r.name);
+      const c = cleanRecipe({ ...r, ...best, name: r.name, tags: r.tags && r.tags.length ? r.tags : guessTags(best.ingredients) });
+      Object.assign(patch, { ingredients: c.ingredients, steps: c.steps, servings: r.servings || c.servings, totalTime: r.totalTime || c.totalTime, tags: c.tags });
+      if (!image && c.image) image = c.image;
+      out.details = true;
+    } catch (e) {
+      out.error = e.message;
+      if (!image && e.image) image = e.image; // no recipe on the page, but it had a photo
+    }
+    if (pace) await pace();
+  }
+  if (!image) {
+    try {
+      const p = await findPhoto(r.name);
+      if (p) { image = p.image; links = withCredit(links, p.credit); }
+    } catch (e) { if (!out.error) out.error = e.message; if (e.busy) throw e; }
+    if (pace) await pace();
+  }
+  if (image && image !== r.image) { patch.image = image; out.photo = true; }
+  if (links !== (r.links || [])) patch.links = links;
+  if (Object.keys(patch).length) await store.update(r.id, patch);
+  return out;
 }
 
 // Remote change while the recipe is open: update controls in place so a
@@ -709,6 +764,7 @@ function renderForm(id) {
   const time = h('input', { type: 'text', name: 'totalTime', maxlength: '60', value: r.totalTime, placeholder: '45 min' });
   const source = h('input', { type: 'url', name: 'sourceUrl', value: r.sourceUrl, placeholder: 'https://…', inputmode: 'url' });
   let image = r.image || '';
+  let links = r.links || [];
 
   const tagRoot = h('div', { class: 'tag-input' });
   const tagList = h('ul', { class: 'tag-list', 'aria-label': 'Main ingredients' });
@@ -740,6 +796,14 @@ function renderForm(id) {
     fetchMsg.textContent = '';
     choose.replaceChildren();
     toast('Recipe filled in. Check it, then save');
+    if (!image) lookForPhoto(x.name || name.value);
+  };
+  // No photo on the page: try an openly licensed one, quietly
+  const lookForPhoto = async (q) => {
+    try {
+      const p = q && await findPhoto(q);
+      if (p && !image) { image = p.image; links = withCredit(links, p.credit); fetchMsg.textContent = 'Found a photo for it too.'; }
+    } catch { /* optional */ }
   };
   const fetchBtn = h('button', { type: 'button', class: 'btn btn-primary', text: 'Fetch', onclick: async () => {
     const url = safeUrl(fetchUrl.value);
@@ -755,6 +819,7 @@ function renderForm(id) {
     } catch (e) {
       fetchMsg.textContent = e.message;
       if (!source.value) source.value = url;
+      if (e.image && !image) image = e.image;
     } finally { fetchBtn.disabled = false; fetchBtn.textContent = 'Fetch'; }
   } });
   fetchUrl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchBtn.click(); } });
@@ -764,13 +829,13 @@ function renderForm(id) {
     e.preventDefault();
     if (!name.value.trim()) { errorEl.textContent = 'Give the recipe a name.'; name.focus(); return; }
     if (source.value && !safeUrl(source.value)) { errorEl.textContent = 'The link must start with https:// or http://'; source.focus(); return; }
-    const data = cleanRecipe({ ...(editing || {}), name: name.value, category: cat.value, tags: formTags, ingredients: ingredients.value, steps: steps.value, servings: servings.value, totalTime: time.value, sourceUrl: source.value, image });
+    const data = cleanRecipe({ ...(editing || {}), name: name.value, category: cat.value, tags: formTags, ingredients: ingredients.value, steps: steps.value, servings: servings.value, totalTime: time.value, sourceUrl: source.value, image, links });
     const saveBtn = e.submitter || form.querySelector('[type=submit]');
     saveBtn.disabled = true;
     try {
       let rid = editing && editing.id;
       if (editing) {
-        await store.update(rid, { name: data.name, category: data.category, tags: data.tags, ingredients: data.ingredients, steps: data.steps, servings: data.servings, totalTime: data.totalTime, sourceUrl: data.sourceUrl, image: data.image });
+        await store.update(rid, { name: data.name, category: data.category, tags: data.tags, ingredients: data.ingredients, steps: data.steps, servings: data.servings, totalTime: data.totalTime, sourceUrl: data.sourceUrl, image: data.image, links: data.links });
       } else {
         rid = store.newId();
         await store.create(rid, data);
@@ -832,11 +897,32 @@ async function scrape(url) {
     });
   } catch { throw new Error('Could not reach the recipe fetcher. Check your connection.'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !Array.isArray(data.recipes) || !data.recipes.length) throw new Error(data.error || 'No recipe found on that page. Add it by hand instead.');
+  if (!res.ok || !Array.isArray(data.recipes) || !data.recipes.length) {
+    const err = new Error(data.error || 'No recipe found on that page. Add it by hand instead.');
+    err.image = typeof data.image === 'string' && data.image.startsWith('https://') ? data.image : '';
+    err.busy = res.status === 429;
+    throw err;
+  }
   // The Worker tidies these too; doing it here as well covers an older deployed Worker
   const tidy = (v) => (Array.isArray(v) ? v.map((x) => tidyLine(String(x))).filter(Boolean) : []);
   data.recipes = data.recipes.map((r) => ({ ...r, ingredients: tidy(r.ingredients), steps: tidy(r.steps), servings: tidyServings(r.servings) }));
   return data;
+}
+
+const PHOTO_URL = SCRAPE_URL.replace(/\/scrape$/, '/photo');
+async function findPhoto(name) {
+  let res;
+  try {
+    res = await fetch(PHOTO_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await store.idToken()}` },
+      body: JSON.stringify({ q: String(name || '').slice(0, 120) }),
+    });
+  } catch { throw new Error('Could not reach the photo search. Check your connection.'); }
+  if (res.status === 404) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || 'Photo search did not work'); e.busy = res.status === 429 || res.status === 503; throw e; }
+  return typeof data.image === 'string' && data.image.startsWith('https://') ? data : null;
 }
 
 // ---------- Admin (shown to admins only; the rules enforce it) ----------
@@ -920,6 +1006,20 @@ function renderAdmin() {
       h('h2', { text: 'Recipe box' }),
       h('div', { class: 'stats', id: 'ap-stats' })),
     h('section', { class: 'admin-section' },
+      h('h2', { text: 'Fill in missing' }),
+      h('p', { class: 'hint', id: 'fill-counts' }),
+      h('div', { class: 'link-list' },
+        h('button', { type: 'button', class: 'btn btn-primary', id: 'fill-btn', onclick: toggleFillAll }),
+        h('span', { class: 'check-result', id: 'fill-status', role: 'status' })),
+      h('details', { class: 'fill-failed', id: 'fill-failed', hidden: true }, h('summary', { id: 'fill-failed-sum' }), h('ul', { id: 'fill-failed-list' }))),
+    h('section', { class: 'admin-section' },
+      h('h2', { text: 'Backup' }),
+      h('p', { class: 'hint', text: 'Download every recipe, with notes and ratings, as one file. Importing a file only adds recipes that are not here yet, so it never overwrites anything.' }),
+      h('div', { class: 'link-list' },
+        h('button', { type: 'button', class: 'btn', text: 'Export backup (JSON)', onclick: exportBackup }),
+        h('label', { class: 'btn file-btn' }, 'Import recipes (JSON)',
+          h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); } })))),
+    h('section', { class: 'admin-section' },
       h('h2', { text: 'Recipe fetcher' }),
       h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019. Each person can fetch 20 pages a minute.' }),
       h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check it works', onclick: () => checkFetcher(checkOut) }), checkOut)),
@@ -934,6 +1034,68 @@ function renderAdmin() {
         outLink('https://github.com/pjcc/recipes', 'Code')))));
   renderPeople();
   renderAdminStats();
+  renderFill();
+}
+
+// ---- Fill in missing: one pass over every recipe lacking a method or a photo.
+// Runs in this tab with your own sign-in, so the rules apply as usual. Paced at
+// one fetcher call every 3.2 s to stay under its 20-a-minute limit
+let fill = null; // { stop, done, total, details, photos, failed: [{id, name, why}] }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fillQueue = () => state.recipes.filter((r) => (needsDetails(r) && FETCHABLE(r.sourceUrl)) || !r.image);
+
+function renderFill() {
+  const counts = $('#fill-counts');
+  if (!counts) return;
+  const rs = state.recipes;
+  const fetchable = rs.filter((r) => needsDetails(r) && FETCHABLE(r.sourceUrl)).length;
+  const unfetchable = rs.filter((r) => needsDetails(r) && !FETCHABLE(r.sourceUrl)).length;
+  const noPhoto = rs.filter((r) => !r.image).length;
+  const calls = fetchable + noPhoto;
+  counts.textContent = `${fetchable} recipe${fetchable === 1 ? '' : 's'} missing a method can be fetched from their link` +
+    (unfetchable ? ` (${unfetchable} more have no usable link, an Instagram post or none at all, and need adding by hand)` : '') +
+    `. ${noPhoto} ha${noPhoto === 1 ? 's' : 've'} no photo: each gets the photo from its page, or an openly licensed one found by name. Nothing already filled in is replaced. Takes about ${Math.max(1, Math.ceil(calls * 3.4 / 60))} min; keep this tab open.`;
+  const btn = $('#fill-btn');
+  btn.textContent = fill && !fill.finished ? 'Stop' : 'Fetch all missing';
+  btn.disabled = !fill && !fillQueue().length;
+  const st = $('#fill-status');
+  st.textContent = !fill ? (fillQueue().length ? '' : 'Nothing to fill in')
+    : `${fill.finished ? (fill.stop ? 'Stopped' : 'Done') : `Working: ${fill.done} of ${fill.total}`} \u00b7 ${fill.details} method${fill.details === 1 ? '' : 's'}, ${fill.photos} photo${fill.photos === 1 ? '' : 's'}${fill.note ? ` \u00b7 ${fill.note}` : ''}`;
+  const failed = fill ? fill.failed : [];
+  $('#fill-failed').hidden = !failed.length;
+  $('#fill-failed-sum').textContent = `${failed.length} could not be filled in`;
+  $('#fill-failed-list').replaceChildren(...failed.map((f) => h('li', {}, h('a', { href: `#/r/${encodeURIComponent(f.id)}`, text: f.name }), h('span', { class: 'person-meta', text: ` \u00b7 ${f.why}` }))));
+}
+
+async function toggleFillAll() {
+  if (fill && !fill.finished) { fill.stop = true; fill.note = 'stopping after this one'; renderFill(); return; }
+  const queue = fillQueue().map((r) => r.id);
+  fill = { stop: false, finished: false, done: 0, total: queue.length, details: 0, photos: 0, failed: [], note: '' };
+  renderFill();
+  const pace = () => sleep(3200);
+  for (let i = 0; i < queue.length && !fill.stop; i++) {
+    const r = state.byId.get(queue[i]);
+    if (r) {
+      try {
+        const out = await fillRecipe(r, { pace });
+        if (out.details) fill.details++;
+        if (out.photo) fill.photos++;
+        const left = state.byId.get(r.id) || r;
+        const stillMissing = (needsDetails(left) && FETCHABLE(left.sourceUrl) && !out.details) || (!left.image && !out.photo);
+        if (stillMissing) fill.failed.push({ id: r.id, name: r.name, why: out.error || (!out.photo ? 'no matching photo found' : 'nothing found') });
+        fill.note = '';
+      } catch (e) {
+        if (e.busy && !r._retried) { r._retried = true; fill.note = 'the fetcher is busy, waiting a minute'; renderFill(); await sleep(60000); i--; continue; }
+        fill.failed.push({ id: r.id, name: r.name, why: e.message || 'failed' });
+      }
+    }
+    fill.done = i + 1;
+    renderFill();
+  }
+  fill.finished = true;
+  fill.note = '';
+  renderFill();
+  toast(`Filled in ${fill.details} method${fill.details === 1 ? '' : 's'} and ${fill.photos} photo${fill.photos === 1 ? '' : 's'}`);
 }
 
 // Also called as recipes load, so opening #/admin directly does not show zeros
@@ -1040,19 +1202,16 @@ $('#request-btn').addEventListener('click', async (e) => {
 });
 $('#signout-btn').addEventListener('click', () => { flushNotes(); store.signOut(); });
 
-$('#export-btn').addEventListener('click', () => {
+function exportBackup() {
   const recipes = state.recipes.map(({ id, createdAt, updatedAt, updatedBy, ...rest }) => ({ id, ...cleanRecipe(rest) }));
   const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), recipes, inspiration: state.inspiration }, null, 1)], { type: 'application/json' });
   const a = h('a', { download: `recipes-${new Date().toISOString().slice(0, 10)}.json` });
   a.href = URL.createObjectURL(blob);
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
+}
 
-$('#import-file').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
+async function importBackup(file) {
   try {
     if (file.size > 5 * 1024 * 1024) throw new Error('That file is too big to be a recipe export.');
     const json = JSON.parse(await file.text());
@@ -1072,17 +1231,45 @@ $('#import-file').addEventListener('change', async (e) => {
     }
     const insp = Array.isArray(json.inspiration) ? json.inspiration.map((s) => String(s).slice(0, 200)).filter(Boolean) : [];
     await store.importMany(items, insp);
-    $('#menu').close();
     toast(`Imported ${items.length} recipe${items.length === 1 ? '' : 's'}${skipped ? `, skipped ${skipped} already here` : ''}`);
   } catch (err) {
     toast(err instanceof SyntaxError ? 'That file is not valid JSON.' : (err.message || 'Import failed'));
   }
-});
+}
+
+// The spreadsheet's list of where recipes come from, as links where the name is
+// one we know or an @handle (Instagram)
+const KNOWN_SOURCES = [
+  [/riverford/i, 'https://www.riverford.co.uk/recipes'], [/waitrose/i, 'https://www.waitrose.com/ecom/recipes'],
+  [/foodgawker/i, 'https://foodgawker.com/'], [/bbc good food/i, 'https://www.bbcgoodfood.com/recipes'],
+  [/ocado/i, 'https://www.ocado.com/webshop/recipes'], [/tesco/i, 'https://realfood.tesco.com/'],
+];
+function sourceHref(s) {
+  const t = String(s).trim();
+  const handle = /^@([A-Za-z0-9._]{1,30})$/.exec(t);
+  if (handle) return `https://www.instagram.com/${handle[1]}/`;
+  if (/^https?:\/\//i.test(t)) return safeUrl(t);
+  const k = KNOWN_SOURCES.find(([re]) => re.test(t));
+  return k ? k[1] : '';
+}
+const outItem = (text, href, n) => h('li', {}, href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer', text }) : text, n ? h('span', { class: 'n', text: ` ${n}` }) : null);
 
 function renderInspiration() {
-  const d = $('#inspiration');
-  d.hidden = !state.inspiration.length;
-  $('#inspiration-list').replaceChildren(...state.inspiration.map((s) => h('li', { text: s })));
+  $('#inspiration-list').replaceChildren(...state.inspiration.map((s) => outItem(s, sourceHref(s))));
+  renderSites();
+}
+
+// Websites the recipes link to, most used first
+function renderSites() {
+  const counts = new Map();
+  for (const r of state.recipes) {
+    if (!FETCHABLE(r.sourceUrl)) continue;
+    try { const host = new URL(r.sourceUrl).hostname.replace(/^www\./, ''); counts.set(host, (counts.get(host) || 0) + 1); } catch { /* skip */ }
+  }
+  const top = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+  $('#sites-head').hidden = !top.length;
+  $('#sites-list').replaceChildren(...top.map(([host, n]) => outItem(host, `https://${host}/`, n)));
+  $('#inspiration').hidden = !state.inspiration.length && !top.length;
 }
 
 // Light dismiss for the menu where closedby is not supported (Safari)
