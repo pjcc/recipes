@@ -57,6 +57,8 @@ img { max-inline-size: 100%; block-size: auto; }
 a { color: var(--basil); }
 :where(a, code) { overflow-wrap: anywhere; }
 svg { fill: currentColor; }
+svg[aria-hidden] { inline-size: 1.15em; block-size: 1.15em; flex: none; }
+.stamp svg { inline-size: .9rem; block-size: .9rem; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -109,8 +111,7 @@ body[data-state=app] .shell { display: block; }
   position: sticky; inset-block-start: 0; z-index: 5;
   display: flex; align-items: center; gap: .75rem;
   padding: max(.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .5rem max(1rem, env(safe-area-inset-left));
-  background: color-mix(in oklab, var(--paper) 88%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--paper); /* no backdrop-filter: it would make the fixed tab bar position against the header */
   border-block-end: 1px solid var(--line);
 }
 .brand { font: 1.5rem/1 var(--serif); color: var(--ink); text-decoration: none; margin-inline-end: auto; }
@@ -155,7 +156,7 @@ body[data-state=app] .shell { display: block; }
   }
   .pane { overflow-y: auto; overscroll-behavior: contain; }
   .pane1 { border-inline-end: 1px solid var(--line); }
-  .pane2 { background: var(--card); }
+  .pane2 { background: var(--card); --pane-bg: var(--card); }
 }
 
 /* Views inside panes */
@@ -170,15 +171,16 @@ body[data-pane2=form] .view-form { display: block; }
 .empty-note { color: var(--muted); font-family: var(--serif); font-size: 1.25rem; }
 
 /* ---------- List toolbar ---------- */
-.toolbar { padding: 1rem 1rem .25rem; display: grid; gap: .75rem; }
+.toolbar { padding: 1rem 1rem .25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .pane-title { font: 1.5rem/1.2 var(--serif); }
 .hint { margin: 0; color: var(--muted); font-size: .9rem; }
 .search { position: relative; display: block; }
 .search svg { position: absolute; inset-inline-start: .75rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 20px; block-size: 20px; color: var(--muted); pointer-events: none; }
 .search input { padding-inline-start: 2.5rem; border-radius: 999px; min-block-size: 44px; }
 
-.chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding-block: 2px; margin-inline: -1rem; padding-inline: 1rem; }
-.filter-row .chips { margin-inline: 0; padding-inline: 0; flex: 1; }
+.chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding-block: 2px; min-inline-size: 0; }
+.filter-row .chips { flex: 1; }
+@media (width >= 60rem) { .filter-row .chips { flex-wrap: wrap; } }
 .chip {
   flex: none; display: inline-flex; align-items: center; gap: .4rem;
   padding: .3rem .8rem; border-radius: 999px; min-block-size: 36px;
@@ -226,7 +228,7 @@ body[data-pane2=form] .view-form { display: block; }
 .empty .btn { margin-block-start: .75rem; }
 
 /* ---------- Detail ---------- */
-.view-detail { padding: 0 0 2rem; }
+.view-detail { padding: 0 0 2rem; max-inline-size: 72rem; margin-inline: auto; container: detail / inline-size; }
 .d-hero { position: relative; }
 .d-hero img { display: block; inline-size: 100%; max-block-size: 18rem; object-fit: cover; }
 .d-head { padding: 1rem 1.25rem .5rem; border-block-start: 8px solid var(--tab, var(--cat-added)); }
@@ -238,7 +240,7 @@ body[data-pane2=form] .view-form { display: block; }
 .d-facts { display: flex; flex-wrap: wrap; gap: .4rem 1rem; color: var(--muted); font-size: .9rem; }
 .d-facts a { font-weight: 600; }
 .d-body { padding: 0 1.25rem; display: grid; gap: 1.5rem; max-inline-size: 46rem; }
-@media (width >= 75rem) {
+@container detail (inline-size > 54rem) {
   .d-body { grid-template-columns: 1fr 1.4fr; max-inline-size: none; align-items: start; }
   .d-body > .d-mine { grid-column: 1 / -1; }
 }
@@ -301,7 +303,7 @@ body[data-pane2=form] .view-form { display: block; }
 .field-help { font-size: .8rem; color: var(--muted); margin-block-start: .25rem; }
 .field-error { font-size: .85rem; color: var(--danger); min-block-size: 1.2em; }
 .grid-2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
-.form-actions { display: flex; gap: .5rem; flex-wrap: wrap; position: sticky; inset-block-end: calc(var(--tabbar-h) + .5rem); padding-block: .5rem; }
+.form-actions { display: flex; gap: .5rem; flex-wrap: wrap; position: sticky; inset-block-end: var(--tabbar-h); padding-block: .6rem; background: var(--pane-bg, var(--paper)); }
 .pick-list { display: flex; flex-wrap: wrap; gap: .35rem; }
 
 /* Tag input + combobox */

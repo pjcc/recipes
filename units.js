@@ -86,10 +86,23 @@ const cups = (c) => (c < 0.2 ? `${nice(c * 16)} tbsp` : `${fraction(c)} ${c > 1.
 const QTY_RE = new RegExp(String.raw`(${NUM})(?:\s*(?:-|–|to)\s*(${NUM}))?\s*(${UNIT_WORDS})(?![a-z])`, 'gi');
 const TEMP_RE = /(\d{2,3})\s*(?:°|º|˚|degrees?\s*)\s*([CF])\b(\s*fan)?|(\d{3})\s?([CF])\b(\s*fan)?/g;
 
+// '100g/3½oz' or '100g (3½oz)': the recipe already gives both, so keep the right half
+const DUAL_RE = new RegExp(String.raw`(${NUM})\s*(${UNIT_WORDS})\s*(?:\/\s*(${NUM})\s*(${UNIT_WORDS})|\(\s*(${NUM})\s*(${UNIT_WORDS})\s*\))(?![a-z])`, 'gi');
+const isMetric = (u) => u && (u[2] === 1 || u[2] === 1000) && u[1] !== 'cup';
+const joinQty = (n, u) => (u.length > 2 ? `${n} ${u}` : `${n}${u}`);
+
 export function convertText(text, system) {
   if (!text || (system !== 'metric' && system !== 'us')) return text;
   const context = text.toLowerCase();
-  let out = text.replace(QTY_RE, (m, a, b, unitWord) => {
+  let out = text.replace(DUAL_RE, (m, n1, u1, sn, su, pn, pu) => {
+    const n2 = sn || pn, u2 = su || pu;
+    const a = unitOf(u1), b = unitOf(u2);
+    if (!a || !b || isMetric(a) === isMetric(b)) return m;
+    const metricFirst = isMetric(a);
+    const wantFirst = system === 'metric' ? metricFirst : !metricFirst;
+    return wantFirst ? joinQty(n1, u1) : joinQty(n2, u2);
+  });
+  out = out.replace(QTY_RE, (m, a, b, unitWord) => {
     const u = unitOf(unitWord);
     if (!u) return m;
     const [, kind, factor] = u;

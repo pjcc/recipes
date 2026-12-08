@@ -345,7 +345,9 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
     const show = opts.length > 0 && (q || document.activeElement === input);
     optionsEl.hidden = !show;
     input.setAttribute('aria-expanded', String(show));
-    active = -1;
+    // Enter takes the best suggestion; reaching 'Add "x"' needs the arrow keys or a tap
+    active = q && items.length && items[0].name !== q ? 0 : -1;
+    if (q && items.length && items[0].name.toLowerCase() === q.toLowerCase()) active = 0;
     highlight();
   };
   input.addEventListener('input', open);
@@ -434,7 +436,7 @@ function renderDetail(id) {
       hasBody ? null : missingBlock(r),
       (r.ingredients && r.ingredients.length) || (r.tags && r.tags.length) ? ingredientsBlock(r) : null,
       r.steps && r.steps.length ? h('section', { class: 'd-section' }, h('h2', { text: 'Method' }),
-        h('ol', { class: 'steps', id: 'd-steps' }, r.steps.map((s) => h('li', { dataset: { raw: s } }, h('span', { text: convertText(s, state.units) }))))) : null),
+        h('ol', { class: 'steps', id: 'd-steps' }, r.steps.map((s) => h('li', {}, h('span', { dataset: { raw: s }, text: convertText(s, state.units) }))))) : null),
     h('div', { class: 'd-actions' },
       h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Edit recipe' }),
       'wakeLock' in navigator ? h('button', { type: 'button', class: 'btn wake', 'aria-pressed': 'false', onclick: toggleWake, text: 'Keep screen on' }) : null,
@@ -507,7 +509,6 @@ function ingredientsBlock(r) {
 
 function applyUnits() {
   for (const s of document.querySelectorAll('#detail [data-raw]')) s.textContent = convertText(s.dataset.raw, state.units);
-  for (const s of document.querySelectorAll('#d-steps [data-raw] > span')) s.textContent = convertText(s.parentElement.dataset.raw, state.units);
 }
 
 function missingBlock(r) {
@@ -603,8 +604,7 @@ function renderForm(id) {
   const suggestions = h('div', { class: 'pick-list', 'aria-label': 'Suggested from the ingredient list' });
   const tags = tagInput({ root: tagRoot, input: tagInp, listEl: tagList, optionsEl: tagOpts, get: () => formTags, set: (v) => { formTags = v; showSuggestions(); } });
   const showSuggestions = () => {
-    const have = new Set(formTags.map((t) => t.toLowerCase()));
-    const s = guessTags(ingredients.value.split('\n')).filter((t) => !have.has(t.toLowerCase())).slice(0, 10);
+    const s = guessTags(ingredients.value.split('\n')).filter((t) => !recipeUses({ tags: formTags }, t)).slice(0, 10);
     suggestions.replaceChildren(...(s.length ? [h('span', { class: 'field-help', text: 'From your ingredients:' })] : []),
       ...s.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => { formTags = [...formTags, t]; tags.renderTags(); showSuggestions(); } }, `+ ${t}`)));
   };
