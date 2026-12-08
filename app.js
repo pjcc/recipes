@@ -733,7 +733,7 @@ $('#signin-btn').addEventListener('click', async () => {
   $('#signin-error').textContent = '';
   try { await store.signIn(); } catch (e) {
     if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) return;
-    $('#signin-error').textContent = e && e.code === 'auth/popup-blocked' ? 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.' : 'Sign-in did not work. Try again.';
+    $('#signin-error').textContent = e && e.code === 'auth/popup-blocked' ? 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.' : `Sign-in did not work (${(e && e.code) || 'unknown error'}). Try again.`;
   }
 });
 $('#denied-signout').addEventListener('click', () => store.signOut());
