@@ -3,7 +3,7 @@
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
 import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji } from './lib.js';
-import { convertText } from './units.js';
+import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
 
@@ -537,6 +537,7 @@ function renderDetail(id) {
   }
   el.dataset.cat = r.category || 'Added';
   el.dataset.sig = sig(r);
+  servesNow = 0;
   const facts = [
     r.servings ? h('span', { text: `Serves ${r.servings.replace(/^serves\s*/i, '')}` }) : null,
     r.totalTime ? h('span', { text: r.totalTime }) : null,
@@ -553,7 +554,8 @@ function renderDetail(id) {
       hasBody ? null : missingBlock(r),
       (r.ingredients && r.ingredients.length) || (r.tags && r.tags.length) ? ingredientsBlock(r) : null,
       r.steps && r.steps.length ? h('section', { class: 'd-section' }, h('h2', { text: 'Method' }),
-        h('ol', { class: 'steps', id: 'd-steps' }, r.steps.map((s) => h('li', {}, h('span', { dataset: { raw: s }, text: convertText(s, state.units) }))))) : null),
+        h('ol', { class: 'steps', id: 'd-steps' }, r.steps.map((s, i) => h('li', {},
+          h('label', {}, h('input', { type: 'checkbox', id: `step-${i}`, 'aria-label': `Step ${i + 1} done` }), h('span', { dataset: { raw: s }, text: convertText(s, state.units) })))))) : null),
     h('div', { class: 'd-actions' },
       h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Edit recipe' }),
       'wakeLock' in navigator ? h('button', { type: 'button', class: 'btn wake', 'aria-pressed': 'false', onclick: toggleWake, text: 'Keep screen on' }) : null,
@@ -581,9 +583,9 @@ function mineBlock(r) {
     lab.addEventListener('click', (e) => { if (inp.checked) { e.preventDefault(); inp.checked = false; save({ rating: 0 }); } });
     stars.append(inp, lab);
   }
-  const again = h('fieldset', { class: 'seg-wrap', id: 'd-again' }, h('legend', { class: 'label', text: 'Make again?' }),
-    h('div', { class: 'segmented' }, [['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']].map(([v, l]) => h('label', {},
-      h('input', { type: 'radio', name: 'again', value: v, checked: r.makeAgain === v, onchange: () => save({ makeAgain: v }) }), l))));
+  const again = h('label', { class: 'again-check' },
+    h('input', { type: 'checkbox', id: 'd-again', checked: r.makeAgain === 'yes', onchange: (e) => save({ makeAgain: e.target.checked ? 'yes' : '' }) }),
+    'Make again');
 
   const notes = h('textarea', { id: 'd-notes', rows: '3', maxlength: String(LIMITS.notes), placeholder: 'Tweaks, swaps, who liked it…' });
   notes.value = r.notes || '';
@@ -596,8 +598,7 @@ function mineBlock(r) {
   notes.addEventListener('blur', flushNotes);
 
   return h('section', { class: 'd-mine', 'aria-label': 'Your notes' },
-    h('div', { class: 'mine-row' }, cooked, h('div', { class: 'stars-wrap' }, h('span', { class: 'label', text: 'Rating' }), stars)),
-    again,
+    h('div', { class: 'mine-row' }, cooked, h('div', { class: 'stars-wrap' }, h('span', { class: 'label', text: 'Rating' }), stars), again),
     h('label', {}, h('span', { class: 'label', text: 'Notes' }), notes, h('div', { class: 'save-state', id: 'd-save', 'aria-live': 'polite' })));
 }
 
@@ -614,19 +615,47 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function savedNote(text) { const s = $('#d-save'); if (s) s.textContent = text; }
 function saveFailed(e) { toast(`Not saved: ${e && e.code === 'permission-denied' ? 'your account cannot edit' : 'check your connection'}`); }
 
+// How many the ingredients are shown for, while this recipe is open. Starts at
+// the recipe's own number; never saved
+let servesNow = 0;
+const servesFactor = (r) => { const b = baseServings(r.servings); return b && servesNow ? servesNow / b : 1; };
+
+function servesControl(r) {
+  const base = baseServings(r.servings);
+  if (!base) return null;
+  servesNow = base;
+  const word = /^\s*makes\b/i.test(r.servings) ? 'Makes' : 'Serves';
+  const out = h('output', { class: 'serves-n', for: 'd-serves', text: String(base) });
+  const reset = h('button', { type: 'button', class: 'link-btn', hidden: true, text: `Back to ${base}` });
+  const range = h('input', { type: 'range', id: 'd-serves', min: '1', max: String(Math.max(10, base)), step: '1', value: String(base),
+    'aria-label': `${word}, number of people` });
+  const set = (n) => {
+    servesNow = n; range.value = String(n); out.textContent = String(n);
+    range.setAttribute('aria-valuetext', `${word} ${n}`);
+    reset.hidden = n === base;
+    applyUnits();
+  };
+  range.addEventListener('input', () => set(+range.value));
+  reset.addEventListener('click', () => set(base));
+  return h('div', { class: 'serves' }, h('span', { class: 'label' }, `${word} `, out), range, reset);
+}
+
 function ingredientsBlock(r) {
   const unitSel = h('select', { 'aria-label': 'Units', onchange: (e) => { state.units = e.target.value; localStorage.setItem('units', state.units); applyUnits(); } },
     [['as', 'As written'], ['metric', 'Metric'], ['us', 'US cups']].map(([v, l]) => h('option', { value: v, selected: state.units === v, text: l })));
   const lines = r.ingredients || [];
   return h('section', { class: 'd-section' },
     h('h2', {}, 'Ingredients', lines.length ? h('span', { class: 'units' }, unitSel) : null),
+    lines.length ? servesControl(r) : null,
     lines.length ? h('ul', { class: 'ingredients', id: 'd-ingredients' }, lines.map((line, i) => h('li', {},
-      h('label', {}, h('input', { type: 'checkbox', id: `ing-${i}` }), h('span', { dataset: { raw: line }, text: convertText(line, state.units) }))))) : null,
+      h('label', {}, h('input', { type: 'checkbox', id: `ing-${i}` }), h('span', { dataset: { raw: line, scale: '1' }, text: convertText(line, state.units) }))))) : null,
     r.tags && r.tags.length ? h('div', { class: 'tag-row', 'aria-label': 'Main ingredients' }, r.tags.map((t) => h('span', { class: 'tag', text: t }))) : null);
 }
 
 function applyUnits() {
-  for (const s of document.querySelectorAll('#detail [data-raw]')) s.textContent = convertText(s.dataset.raw, state.units);
+  const r = state.byId.get($('#detail').dataset.id);
+  const f = r ? servesFactor(r) : 1;
+  for (const s of document.querySelectorAll('#detail [data-raw]')) s.textContent = convertText(s.dataset.scale ? scaleText(s.dataset.raw, f) : s.dataset.raw, state.units);
 }
 
 function missingBlock(r) {
@@ -711,7 +740,7 @@ function patchDetail() {
   if (!r || el.dataset.id !== id || el.dataset.sig !== sig(r) || !$('#d-cooked')) { renderDetail(id); return; }
   $('#d-cooked').setAttribute('aria-pressed', String(!!r.cooked));
   for (const i of document.querySelectorAll('#d-stars input')) i.checked = +i.value === (r.rating || 0);
-  for (const i of document.querySelectorAll('#d-again input')) i.checked = i.value === r.makeAgain;
+  $('#d-again').checked = r.makeAgain === 'yes';
   const n = $('#d-notes');
   if (n && document.activeElement !== n && !notesPending && n.value !== (r.notes || '')) n.value = r.notes || '';
 }
