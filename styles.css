@@ -146,6 +146,9 @@ body[data-state=app] .shell { display: block; }
 }
 .tabs svg { inline-size: 24px; block-size: 24px; }
 .tabs a[aria-current=page] { color: var(--basil); }
+/* Add stands out from the other two: a filled pill on wide screens, a filled
+   circle round the icon on phones */
+.tabs a[data-tab=add] svg { fill: currentColor; }
 
 @media (width < 60rem) {
   /* Icon 24 + label 18 + link padding 13 + bar padding 10 + border 1 */
@@ -159,6 +162,8 @@ body[data-state=app] .shell { display: block; }
   /* One line per label: a wrapped 'What can I make?' made the bar taller than
      --tabbar-h, so it covered the form's sticky Save bar */
   .tabs a { flex: 1; min-inline-size: 0; min-block-size: 52px; justify-content: center; padding-inline: .25rem; white-space: nowrap; }
+  .tabs a[data-tab=add] { color: var(--ink); }
+  .tabs a[data-tab=add] svg { box-sizing: content-box; padding: 3px; border-radius: 50%; background: var(--sage); fill: var(--sage-ink); inline-size: 20px; block-size: 20px; }
   html { scroll-padding-block-end: calc(var(--tabbar-h) + 1rem); }
   .panes { padding-block-end: calc(var(--tabbar-h) + 1rem); }
   /* One pane at a time */
@@ -170,6 +175,9 @@ body[data-state=app] .shell { display: block; }
   .tabs a { flex-direction: row; gap: .4rem; font-size: .9rem; padding: .5rem .8rem; }
   .tabs svg { inline-size: 20px; block-size: 20px; }
   .tabs a[aria-current=page] { background: var(--card-2); }
+  .tabs a[data-tab=add] { background: var(--sage); color: var(--sage-ink); margin-inline-start: .35rem; }
+  .tabs a[data-tab=add]:hover { filter: brightness(1.06); }
+  .tabs a[data-tab=add][aria-current=page] { background: var(--sage); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--sage); }
   .panes {
     display: grid; grid-template-columns: minmax(22rem, 26rem) 1fr;
     block-size: calc(100dvh - 57px);
@@ -457,3 +465,16 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
   .topbar, .tabs, .pane1, .d-mine, .d-actions, .d-top { display: none !important; }
   .shell, .pane2, .view-detail { display: block !important; }
 }
+
+/* What can I make? - paste a list */
+.bulk { margin-block: .5rem .75rem; }
+.bulk-box { display: grid; gap: .4rem; }
+.bulk-box textarea { inline-size: 100%; }
+.bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+/* Tag colours: picker and hex */
+.hex-row { flex-basis: 100%; display: flex; align-items: center; gap: .6rem; margin-block-start: .35rem; }
+.picker-wrap { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.picker-wrap input[type=color] { inline-size: 40px; block-size: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+#tag-hex { inline-size: 7.5rem; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; text-transform: lowercase; }
+.tag-hex { font-size: .78rem; color: var(--muted); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
