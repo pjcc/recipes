@@ -103,6 +103,8 @@ assert.equal(dbl('Juice of 1 lemon'), 'Juice of 1 lemon', 'mid-line counts are l
 assert.equal(scaleText('1 tsp chilli flakes', 1 / 6), '⅛ tsp chilli flakes');
 assert.equal(scaleText('2 eggs', 1), '2 eggs');
 assert.equal(baseServings('Serves 4-6'), 4);
+assert.equal(tidyServings('2.0-4.0'), '2-4');
+assert.equal(tidyServings('Serves 1.5'), 'Serves 1.5');
 assert.equal(baseServings('Makes 12'), 12);
 assert.equal(baseServings('6'), 6);
 assert.equal(baseServings(''), 0);

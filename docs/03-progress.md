@@ -40,3 +40,5 @@
 - The email sign-in form now says to check spam or junk. Sign-up notifications: Piers is happy with the Admin badge, so none were built
 - PR #5 merged
 - PR #6 (`feat/serves-slider-checks`): serves slider that scales ingredient quantities (counts, fractions, ranges, grams rounded; per-item sizes such as '2 x 400g tins' left alone), Make again as a tick beside the stars (old 'maybe'/'no' answers show unticked), tick boxes on method steps. Service worker now revalidates its own files (`cache: 'no-cache'`), after a stale `units.js` from the HTTP cache beside a new `app.js` stopped the app loading
+- PR #6 merged
+- PR #7 (`feat/tags-header`): tags can be added (+), renamed and recoloured (pencil), with order and colour shared in `meta/categories`; renaming moves its recipes in batches; a tag can be deleted once nothing uses it, and 'Added' (the default) keeps its name. Recipe page loses its back arrow and shows the tag after the source links. Divider between the tag and status filters. 'Serves 2.0-4.0' now reads '2-4'. **Rules change**: `meta/categories` is writable by approved people (82/82 rules tests); Piers pastes `firestore.rules` into the console

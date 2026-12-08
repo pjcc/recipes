@@ -190,7 +190,7 @@ export function tidyLine(line) {
   s = s.replace(/\(\s*[,;]\s*/g, '(').replace(/\(\s*\)/g, '').replace(/\s+([,.)])/g, '$1');
   return s.replace(/\s{2,}/g, ' ').trim();
 }
-export const tidyServings = (v) => String(v || '').replace(/(\d)\s*([-–])\s*(\d)/g, '$1$2$3').trim();
+export const tidyServings = (v) => String(v || '').replace(/(\d)\.0+(?!\d)/g, '$1').replace(/(\d)\s*([-–])\s*(\d)/g, '$1$2$3').trim();
 
 export function parseRecipes(html, base) {
   return parseRaw(html, base).map((r) => ({
