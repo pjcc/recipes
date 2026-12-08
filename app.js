@@ -1,7 +1,7 @@
 // Recipes app. Vanilla ES modules, no build.
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
-import { firebaseConfig, SCRAPE_URL } from './config.js';
+import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
 import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS } from './lib.js';
 import { convertText } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
@@ -108,6 +108,11 @@ async function firebaseStore() {
       await A.sendSignInLinkToEmail(auth, email, { url: location.origin + location.pathname, handleCodeInApp: true });
       localStorage.setItem(LINK_EMAIL_KEY, email);
     },
+    // An admin emails someone else a sign-in link. Nothing is remembered on this
+    // device, so the invitee confirms their address when they open it
+    sendInvite(email) {
+      return A.sendSignInLinkToEmail(auth, email, { url: APP_URL, handleCodeInApp: true });
+    },
     linkPending() { return A.isSignInWithEmailLink(auth, location.href); },
     async finishLink(email) {
       await A.signInWithEmailLink(auth, email, location.href);
@@ -177,7 +182,7 @@ function demoStore() {
     onUser(cb) { cb({ email: 'demo@localhost', displayName: 'Demo' }); },
     async signIn() {}, async signOut() { localStorage.removeItem(KEY); location.reload(); },
     async access() { return { approved: true, admin: true }; },
-    async sendLink() {}, linkPending() { return false; }, async finishLink() {},
+    async sendLink() {}, async sendInvite() {}, linkPending() { return false; }, async finishLink() {},
     async myRequest() { return null; }, async requestAccess() {},
     watchPeople(cb) { cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [] }); },
     async addPerson() {}, async block() {}, async removePerson() {}, async unblock() {},
@@ -292,6 +297,7 @@ function onRecipes(list) {
   renderList();
   renderFind();
   if (state.route.name === 'detail') patchDetail();
+  if (state.route.name === 'admin') renderAdminStats();
 }
 
 // ---------- Router ----------
@@ -856,6 +862,25 @@ function armedButton(label, run) {
   return b;
 }
 
+// Invites sent this session, so a list refresh keeps showing 'Invite sent'
+const invited = new Set();
+function inviteButton(email) {
+  const b = h('button', { type: 'button', class: 'btn', text: invited.has(email) ? 'Invite sent' : 'Invite', disabled: invited.has(email),
+    title: 'Email them a sign-in link', onclick: async () => {
+      b.disabled = true; b.textContent = 'Sending\u2026';
+      try {
+        await store.sendInvite(email);
+        invited.add(email);
+        b.textContent = 'Invite sent';
+        toast(`Sign-in link sent to ${email}`);
+      } catch (e) {
+        b.disabled = false; b.textContent = 'Invite';
+        toast(e && e.code === 'auth/quota-exceeded' ? 'Too many sign-in emails today. Try again tomorrow' : `Could not send (${(e && e.code) || 'check your connection'})`);
+      }
+    } });
+  return b;
+}
+
 function renderAdmin() {
   const err = h('p', { class: 'field-error', role: 'alert' });
   const email = h('input', { type: 'email', autocomplete: 'off', inputmode: 'email', placeholder: 'name@example.com', required: true });
@@ -878,9 +903,6 @@ function renderAdmin() {
   h('label', {}, h('span', { class: 'label', text: 'Name' }), name),
   h('button', { type: 'submit', class: 'btn btn-primary', text: 'Add' }));
 
-  const rs = state.recipes;
-  const full = rs.filter((r) => r.ingredients.length && r.steps.length).length;
-  const stat = (n, label) => h('div', { class: 'stat' }, h('b', { text: String(n) }), h('span', { text: label }));
   const checkOut = h('span', { class: 'check-result', role: 'status' });
 
   $('#admin-view').replaceChildren(h('div', { class: 'admin' },
@@ -888,7 +910,7 @@ function renderAdmin() {
     h('h1', { text: 'Admin' }),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Add someone' }),
-      h('p', { class: 'hint', text: 'Google accounts can use \u2018Sign in with Google\u2019. Any other address uses \u2018Get a sign-in link by email\u2019. The free Firebase plan sends at most 5 sign-in emails a day, shared by everyone.' }),
+      h('p', { class: 'hint', text: 'Google accounts can use \u2018Sign in with Google\u2019. Any other address uses \u2018Get a sign-in link by email\u2019, or press Invite to email them one. The free Firebase plan sends at most 5 sign-in emails a day, shared by everyone, invites included.' }),
       addForm, err),
     h('section', { class: 'admin-section' }, h('h2', { id: 'ap-pending-h' }), h('ul', { class: 'people', id: 'ap-pending' })),
     h('section', { class: 'admin-section' }, h('h2', { id: 'ap-allowed-h' }), h('ul', { class: 'people', id: 'ap-allowed' })),
@@ -896,9 +918,7 @@ function renderAdmin() {
       h('p', { class: 'hint', text: 'Blocked people cannot sign in or ask again until you unblock them.' }), h('ul', { class: 'people', id: 'ap-blocked' })),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Recipe box' }),
-      h('div', { class: 'stats' },
-        stat(rs.length, 'recipes'), stat(rs.filter((r) => r.cooked).length, 'cooked'), stat(rs.filter((r) => r.rating).length, 'rated'),
-        stat(full, 'with full method'), stat(rs.length - full, 'missing details'))),
+      h('div', { class: 'stats', id: 'ap-stats' })),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Recipe fetcher' }),
       h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019. Each person can fetch 20 pages a minute.' }),
@@ -913,6 +933,18 @@ function renderAdmin() {
         outLink('https://dash.cloudflare.com/', 'Cloudflare'),
         outLink('https://github.com/pjcc/recipes', 'Code')))));
   renderPeople();
+  renderAdminStats();
+}
+
+// Also called as recipes load, so opening #/admin directly does not show zeros
+function renderAdminStats() {
+  const box = $('#ap-stats');
+  if (!box) return;
+  const rs = state.recipes;
+  const full = rs.filter((r) => r.ingredients.length && r.steps.length).length;
+  const stat = (n, label) => h('div', { class: 'stat' }, h('b', { text: String(n) }), h('span', { text: label }));
+  box.replaceChildren(stat(rs.length, 'recipes'), stat(rs.filter((r) => r.cooked).length, 'cooked'), stat(rs.filter((r) => r.rating).length, 'rated'),
+    stat(full, 'with full method'), stat(rs.length - full, 'missing details'));
 }
 
 function renderPeople() {
@@ -938,7 +970,7 @@ function renderPeople() {
   $('#ap-allowed-h').textContent = `Has access (${allowed.length})`;
   $('#ap-allowed').replaceChildren(...sorted.map((a) => row(a.id, a.name,
     a.addedBy ? `added by ${a.addedBy === me ? 'you' : a.addedBy}${a.addedAt ? ` on ${when(a.addedAt)}` : ''}` : '',
-    a.id === me ? [] : [armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))],
+    a.id === me ? [] : [inviteButton(a.id), armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))],
     a.id === me ? 'You' : a.admin === true ? 'Admin' : '')));
 
   $('#ap-blocked-s').hidden = !blocked.length;

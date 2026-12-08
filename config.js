@@ -9,4 +9,8 @@ export const firebaseConfig = {
 };
 
 // Cloudflare Worker that fetches and parses recipe pages (worker/)
+// Where emailed invites land. Fixed rather than taken from the page, so an
+// invite sent while testing on localhost still opens the real app
+export const APP_URL = 'https://piers.qa/recipes/';
+
 export const SCRAPE_URL = 'https://recipes-scrape.piers-carrigan.workers.dev/scrape';
