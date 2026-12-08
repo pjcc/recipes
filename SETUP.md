@@ -11,7 +11,7 @@ About 20 minutes, all clicks except one `wrangler deploy`. Do the steps in order
 5. **Firestore > Rules**: replace everything with the contents of [`firestore.rules`](firestore.rules), then **Publish**. Rules never deploy with the site: re-paste after any change to that file
 6. **Firestore > Data > Start collection**: ID `allowed`. First document ID = your Google email **in lowercase**; add any field (e.g. `name` = `Piers`). Repeat for everyone who should have access. Deleting a document revokes that person immediately
 7. **Project settings (cog) > General > Your apps > Web (`</>`)**: register an app called `recipes` (no Firebase Hosting). Copy `apiKey`, `authDomain`, `projectId` and `appId` into [`config.js`](config.js). These values are public by design; the rules are what protect the data
-8. Restrict the API key: [Google Cloud console > Credentials](https://console.cloud.google.com/apis/credentials) (pick the project), open **Browser key (auto created by Firebase)**, **Application restrictions > Websites**, add `https://piers.qa/*`, plus `http://127.0.0.1:8080/*` for local testing. Save
+8. Restrict the API key: [Google Cloud console > Credentials](https://console.cloud.google.com/apis/credentials) (pick the project), open **Browser key (auto created by Firebase)**, **Application restrictions > Websites**, add `https://piers.qa/*` **and** `https://<project-id>.firebaseapp.com/*` (the Google sign-in popup runs on that domain with the same key, so leaving it out breaks sign-in), plus `http://localhost:8080/*` for local testing. Save
 
 ## 2. Recipe fetcher (Cloudflare Worker)
 

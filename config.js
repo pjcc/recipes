@@ -2,10 +2,10 @@
 // grant access. Access is enforced by firestore.rules (approved emails only).
 // Restrict the API key to https://piers.qa/* in Google Cloud Console > Credentials.
 export const firebaseConfig = {
-  apiKey: 'REPLACE_ME',
-  authDomain: 'REPLACE_ME.firebaseapp.com',
-  projectId: 'REPLACE_ME',
-  appId: 'REPLACE_ME',
+  apiKey: 'AIzaSyAgplbbkHcY6NsDFBQ-605kC05Zlzn81eQ',
+  authDomain: 'recipes-d1e8b.firebaseapp.com',
+  projectId: 'recipes-d1e8b',
+  appId: '1:715426174538:web:32645183144e6e46caf8b3',
 };
 
 // Cloudflare Worker that fetches and parses recipe pages (worker/)

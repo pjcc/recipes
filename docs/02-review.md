@@ -48,7 +48,7 @@ Independent review by a Sonnet subagent (read-only), plus emulator tests. Verdic
 
 Accepted / documented:
 
-- `frame-src https://*.firebaseapp.com` kept as a wildcard so sign-in does not depend on remembering to edit the CSP; tighten to the project's own `authDomain` once known
+- `frame-src` tightened to the project's own `authDomain` (`recipes-d1e8b.firebaseapp.com`) once the project existed
 - `piers.qa` is one origin shared with the other sibling apps; an XSS in any of them could read this app's Firebase session. Each sibling should keep a CSP
 - Allowlist keyed on email: prefer Gmail/Workspace addresses (a lapsed custom domain could be re-registered)
 - SSRF guard is lexical (`127.0.0.1.nip.io` passes); Workers cannot reach private addresses, so defence in depth only

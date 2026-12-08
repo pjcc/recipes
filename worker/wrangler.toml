@@ -5,7 +5,7 @@ workers_dev = true
 # account_id = "<32-hex id from any dash.cloudflare.com/<id>/... URL>"  # only if wrangler cannot find it
 
 [vars]
-FIREBASE_PROJECT_ID = "REPLACE_WITH_FIREBASE_PROJECT_ID"
+FIREBASE_PROJECT_ID = "recipes-d1e8b"
 ALLOWED_ORIGINS = "https://piers.qa,http://127.0.0.1:8080,http://localhost:8080"
 
 # 20 scrape requests per minute per IP (Workers rate limiting binding)
