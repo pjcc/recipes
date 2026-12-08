@@ -168,7 +168,8 @@ export function cleanRecipe(r) {
   const rating = Math.round(Number(r.rating) || 0);
   return {
     name: str(r.name, LIMITS.name),
-    category: str(r.category, LIMITS.category) || 'Added',
+    // 'Added' was the old name of the default tag
+    category: ((c) => (!c || c === 'Added' ? 'Other' : c))(str(r.category, LIMITS.category)),
     tags: tags.slice(0, LIMITS.tags),
     // Recipe-plugin note clutter from older imports; saved clean on the next edit
     ingredients: list(r.ingredients, LIMITS.lines, LIMITS.line).map(tidyLine).filter(Boolean),

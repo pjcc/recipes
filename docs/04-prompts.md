@@ -166,3 +166,19 @@ New prompts are added at the end as they come in.
 ### 19:10 UTC (sent mid-task)
 
 > merge all when done
+
+### 19:29 UTC
+
+> add ability to paste in a comma-sep or newline-sep list of ingredients to bulk add on https://piers.qa/recipes/#/find. probably behind a 'bulk add' button that opens a text box? whatever makes sense
+> make the '+ Add' button in header a bit more visibile
+>
+> double the amount of colours avail for tags, and add a colour picker that ends up selecting a hex code (visible). show selected hex codes on currently picked ones when editing their colour
+>
+> remove the text 'These power "What can I make?". Type to pick from common ingredients; the ones you already use show how many recipes have them.'
+> remove the back button from the Add a recipe screen
+>
+> add recently added as 'Added' to dropdown. change 'Recently changed' to 'Changed'. change 'Best rated' to 'Rated'.
+>
+> i don't want to make a distinction between 'main ingredients' and 'ingredients' - one field, functionality covers all
+>
+> what is the category 'Added' here for? [Image #14]
