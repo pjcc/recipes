@@ -5,7 +5,7 @@ The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works of
 - **Browse and search** every recipe by name or ingredient, filter by where it came from, whether it has been cooked, and 'make again'
 - **What can I make?** - pick what is in the fridge; recipes using the most of it come first, with what else they need
 - **Add a recipe** from a link (keeps the ingredients and steps, drops the life story) or by hand. Blog posts with no recipe markup still work when they use an 'Ingredients' list and a 'Method' or 'Directions' heading
-- **Photos**: a recipe's photo comes from its page; failing that, an openly licensed photo is found by name (Openverse) and credited under the title; failing that, the card shows an emoji for the dish or its main ingredient
+- **Photos**: a recipe's photo comes from its page; failing that, an openly licensed photo is found by name (Openverse, searched from the browser) and credited under the title; failing that, the card shows an emoji for the dish or its main ingredient
 - **Fill in missing** (Admin): one pass that fetches every missing method and photo it can, without replacing anything already filled in
 - **Your notes** on every recipe: cooked, 1-5 stars, make again (yes/maybe/no), free-text notes
 - **Ingredient type-ahead** from ~540 common UK ingredients, showing how many of your recipes already use each one. Regional names match each other (coriander/cilantro, courgette/zucchini, aubergine/eggplant, pepper/capsicum, prawns/shrimp...)

@@ -5,6 +5,7 @@ import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
 import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji } from './lib.js';
 import { convertText } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
+import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = (s, root = document) => root.querySelector(s);
@@ -694,7 +695,7 @@ async function fillRecipe(r, { pace } = {}) {
     try {
       const p = await findPhoto(r.name);
       if (p) { image = p.image; links = withCredit(links, p.credit); }
-    } catch (e) { if (!out.error) out.error = e.message; if (e.busy) throw e; }
+    } catch (e) { if (!out.error) out.error = e.message; out.busy = !!e.busy; }
     if (pace) await pace();
   }
   if (image && image !== r.image) { patch.image = image; out.photo = true; }
@@ -909,20 +910,18 @@ async function scrape(url) {
   return data;
 }
 
-const PHOTO_URL = SCRAPE_URL.replace(/\/scrape$/, '/photo');
+// Photo search goes straight from the browser to Openverse: its anonymous
+// limit (100 a minute, 1,000 a day) is then this household's own, whereas the
+// Worker shares Cloudflare's outbound addresses, which Openverse throttles
 async function findPhoto(name) {
+  const api = photoSearchUrl(String(name || '').slice(0, 120));
+  if (!api) return null;
   let res;
   try {
-    res = await fetch(PHOTO_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await store.idToken()}` },
-      body: JSON.stringify({ q: String(name || '').slice(0, 120) }),
-    });
+    res = await fetch(api, { headers: { Accept: 'application/json' }, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
   } catch { throw new Error('Could not reach the photo search. Check your connection.'); }
-  if (res.status === 404) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(data.error || 'Photo search did not work'); e.busy = res.status === 429 || res.status === 503; throw e; }
-  return typeof data.image === 'string' && data.image.startsWith('https://') ? data : null;
+  if (!res.ok) { const e = new Error(res.status === 429 ? 'Photo search is busy. Try again later' : 'Photo search did not answer'); e.busy = res.status === 429; throw e; }
+  return pickPhoto(await res.json().catch(() => ({})), name);
 }
 
 // ---------- Admin (shown to admins only; the rules enforce it) ----------
@@ -1078,6 +1077,7 @@ async function toggleFillAll() {
     if (r) {
       try {
         const out = await fillRecipe(r, { pace });
+        if (out.busy && !r._retried) { r._retried = true; fill.note = 'photo search is busy, waiting a minute'; renderFill(); await sleep(60000); i--; continue; }
         if (out.details) fill.details++;
         if (out.photo) fill.photos++;
         const left = state.byId.get(r.id) || r;
@@ -1085,7 +1085,7 @@ async function toggleFillAll() {
         if (stillMissing) fill.failed.push({ id: r.id, name: r.name, why: out.error || (!out.photo ? 'no matching photo found' : 'nothing found') });
         fill.note = '';
       } catch (e) {
-        if (e.busy && !r._retried) { r._retried = true; fill.note = 'the fetcher is busy, waiting a minute'; renderFill(); await sleep(60000); i--; continue; }
+        if (e.busy && !r._retried) { r._retried = true; fill.note = 'busy, waiting a minute'; renderFill(); await sleep(60000); i--; continue; }
         fill.failed.push({ id: r.id, name: r.name, why: e.message || 'failed' });
       }
     }
