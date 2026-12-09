@@ -932,11 +932,32 @@ function saveFailed(e) { toast(`Not saved: ${e && e.code === 'permission-denied'
 // How many the ingredients are shown for, while this recipe is open. Starts at
 // the recipe's own number; never saved
 let servesNow = 0;
-const servesFactor = (r) => { const b = baseServings(r.servings); return b && servesNow ? servesNow / b : 1; };
+// With a serving count, servesNow is people; without one it is a multiplier
+const servesFactor = (r) => { const b = baseServings(r.servings); return !servesNow ? 1 : b ? servesNow / b : servesNow; };
+const timesText = (x) => `\u00d7${Math.floor(x) || ''}${x % 1 ? '\u00bd' : ''}`;
+
+// Recipes with no serving count (most from the spreadsheet) scale by a
+// multiplier instead, half to four times, so every recipe gets a slider
+function timesControl() {
+  servesNow = 1;
+  const out = h('output', { class: 'serves-n', for: 'd-serves', text: timesText(1) });
+  const reset = h('button', { type: 'button', class: 'link-btn', hidden: true, text: 'Back to \u00d71' });
+  const range = h('input', { type: 'range', id: 'd-serves', min: '1', max: '8', step: '1', value: '2', 'aria-label': 'Amount, times the recipe' });
+  const set = (halves) => {
+    servesNow = halves / 2; range.value = String(halves); out.textContent = timesText(servesNow);
+    range.setAttribute('aria-valuetext', `${servesNow} times`);
+    reset.hidden = halves === 2;
+    applyUnits();
+  };
+  range.addEventListener('input', () => set(+range.value));
+  reset.addEventListener('click', () => set(2));
+  return h('div', { class: 'serves' }, h('span', { class: 'label' }, 'Amount ', out), range, reset);
+}
 
 function servesControl(r) {
   const base = baseServings(r.servings);
-  if (!base) return null;
+  // Nothing to scale when no line has an amount (lists of names only)
+  if (!base) return (r.ingredients || []).some((l) => /\d/.test(l)) ? timesControl() : null;
   servesNow = base;
   const word = /^\s*makes\b/i.test(r.servings) ? 'Makes' : 'Serves';
   const out = h('output', { class: 'serves-n', for: 'd-serves', text: String(base) });
