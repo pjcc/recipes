@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient, usageCount } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient, usageCount, tagCount } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -158,7 +158,12 @@ async function firebaseStore() {
       F.onSnapshot(col, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
       F.onSnapshot(F.doc(db, 'meta', 'inspiration'), (d) => { state.inspiration = (d.exists() && d.data().items) || []; renderInspiration(); }, () => {});
       F.onSnapshot(F.doc(db, 'meta', 'categories'), (d) => { state.categories = (d.exists() && d.data().items) || []; categoriesChanged(); }, () => {});
-      F.onSnapshot(F.doc(db, 'meta', 'ingredients'), (d) => { state.added = (d.exists() && d.data().items) || []; renderFind(); }, () => {});
+      // A listener that errors (rules not published yet, connection refused) stops
+      // for good, so watch again after a pause rather than wait for a reload
+      const watchAdded = () => F.onSnapshot(F.doc(db, 'meta', 'ingredients'),
+        (d) => { state.added = (d.exists() && d.data().items) || []; renderFind(); },
+        () => setTimeout(watchAdded, 30000));
+      watchAdded();
     },
     saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
     // arrayUnion, so two people adding at once do not overwrite each other
@@ -531,15 +536,21 @@ function tagList() {
   if (!dlg.open) dlg.showModal();
 }
 
-// Everyone's typed-in ingredients. One no recipe uses can be deleted; a used
-// one stays, since it is a tag on a recipe anyway
+// Everyone's typed-in ingredients. One that is no recipe's tag can be deleted; one
+// that is stays, since it shows in the chips as a recipe tag anyway
 function ingredientList() {
   const dlg = $('#ing-dlg');
   const rows = [...state.added].sort((a, b) => a.localeCompare(b)).map((name) => {
-    const used = usageCount(state.recipes, name);
+    const used = tagCount(state.recipes, name);
     return h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: name }),
       used ? h('span', { class: 'n', text: `Used in ${used} ${used === 1 ? 'recipe' : 'recipes'}` })
-        : armedButton('Delete', async () => { await store.removeIngredient(name); toast(`Deleted \u2018${name}\u2019`); }));
+        : armedButton('Delete', async () => {
+          const before = state.added;
+          state.added = before.filter((n) => n !== name);
+          renderFind();
+          try { await store.removeIngredient(name); } catch (e) { state.added = before; renderFind(); throw e; }
+          toast(`Deleted \u2018${name}\u2019`);
+        }));
   });
   dlg.replaceChildren(
     h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Typed-in ingredients' }),
@@ -616,14 +627,20 @@ $('#sort').value = state.sort;
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; localStorage.setItem('sort', state.sort); renderList(); });
 
 // ---------- Ingredient combobox (shared by finder and form) ----------
-function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false }) {
+function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false, split = null }) {
   let active = -1, items = [];
   const close = () => { optionsEl.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
-  const commit = (name) => {
-    name = String(name || '').trim().slice(0, LIMITS.tag);
-    if (!name) return;
-    const cur = get();
-    if (!cur.some((t) => t.toLowerCase() === name.toLowerCase()) && cur.length < LIMITS.tags) { set([...cur, name]); rememberIngredients([name]); }
+  const commit = (raw) => {
+    raw = String(raw || '').trim();
+    if (!raw) return;
+    // 'feta, spinach, 2 lemons' in the box adds three, as Paste a list does
+    const names = split && /[,;\n\r\u2022]/.test(raw) ? split(raw) : [raw.slice(0, LIMITS.tag)];
+    const cur = get(), added = [];
+    for (const name of names) {
+      if (cur.length + added.length >= LIMITS.tags) break;
+      if (![...cur, ...added].some((t) => t.toLowerCase() === name.toLowerCase())) added.push(name);
+    }
+    if (added.length) { set([...cur, ...added]); rememberIngredients(added); }
     input.value = '';
     renderTags();
     if (!closeOnPick) { open(); return; }
@@ -670,6 +687,13 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
   };
   input.addEventListener('input', open);
   input.addEventListener('focus', open);
+  // A text box drops a pasted list's line breaks, so split it before it lands
+  if (split) input.addEventListener('paste', (e) => {
+    const text = e.clipboardData && e.clipboardData.getData('text');
+    if (!text || !/[,;\n\r\u2022]/.test(text.trim())) return;
+    e.preventDefault();
+    commit(`${input.value} ${text}`.trim());
+  });
   input.addEventListener('blur', () => setTimeout(close, 120));
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -703,7 +727,12 @@ function rememberIngredients(names) {
   for (const n of names) if (isNewIngredient(n, state.recipes, [...state.added, ...fresh])) fresh.push(n);
   const room = ADDED_MAX - state.added.length;
   if (!fresh.length || room <= 0) return;
-  store.addIngredients(fresh.slice(0, room)).catch((e) => {
+  const saving = fresh.slice(0, room);
+  state.added = [...state.added, ...saving];
+  renderFind();
+  store.addIngredients(saving).catch((e) => {
+    state.added = state.added.filter((n) => !saving.includes(n));
+    renderFind();
     if (addedWarned) return;
     addedWarned = true;
     toast(e && e.code === 'permission-denied' ? 'Ingredients typed in cannot be saved for everyone yet: the database rules need publishing (see SETUP)' : 'Could not save that ingredient for everyone');
@@ -713,7 +742,7 @@ function rememberIngredients(names) {
 // ---------- Finder ----------
 const finder = tagInput({
   root: $('[data-combobox=find]'), input: $('#find-input'), listEl: $('#find-tags'), optionsEl: $('#find-options'),
-  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true,
+  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true, split: bulkTerms,
 });
 function afterPick() { $('#find-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 
@@ -1144,7 +1173,7 @@ function renderForm(id) {
     h('div', { class: 'field-help', text: 'Keeps the ingredients and steps, drops the life story. Some sites (and Instagram) block this; fill the form in by hand instead.' }),
     fetchMsg, choose),
   field('Name', name),
-  h('div', { class: 'grid-2' }, field('Category', cat), field('Link to original', source)),
+  h('div', { class: 'grid-2' }, field('Tag', cat), field('Link to original', source)),
   field('Ingredients', ingredients, 'One per line, with amounts if you have them.'),
   field('Method', steps, 'One step per line.'),
   h('div', { class: 'grid-2' }, field('Serves', servings), field('Time', time)),

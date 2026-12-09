@@ -71,6 +71,9 @@ function recipeLineTokens(r) {
   return c;
 }
 
+// Recipes with this as a tag (the short ingredient names), not just a word in a line
+export const tagCount = (recipes, term) => recipes.reduce((n, r) => n + ((r.tags || []).some((t) => canonKey(t) === canonKey(term)) ? 1 : 0), 0);
+
 export const usageCount = (recipes, term) => recipes.reduce((n, r) => n + (recipeUses(r, term) ? 1 : 0), 0);
 
 // --- Search box (name, tags, ingredients; prefix per word, plus synonyms) ---
@@ -143,7 +146,8 @@ export function suggest(query, recipes, exclude = [], max = 8, added = []) {
 const COMMON_KEYS = new Set(COMMON_INGREDIENTS.map((t) => canonKey(t)));
 export function isNewIngredient(name, recipes, added = []) {
   const k = canonKey(name);
-  if (!k || COMMON_KEYS.has(k) || groupOf(name) >= 0) return false;
+  // '5' or '1111' would match quantities in ingredient lines, so need a letter
+  if (!k || !/[a-z]/.test(k) || COMMON_KEYS.has(k) || groupOf(name) >= 0) return false;
   return !allTags(recipes).some((t) => canonKey(t) === k) && !added.some((t) => canonKey(t) === k);
 }
 

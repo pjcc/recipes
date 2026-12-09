@@ -50,6 +50,7 @@ assert.ok(!isNewIngredient('gochujang mayo', R, added), 'already saved');
 assert.ok(!isNewIngredient('Feta', R, []), 'already a recipe tag');
 assert.ok(!isNewIngredient('Allspice', R, []), 'common ingredient');
 assert.ok(!isNewIngredient('zucchini', R, []), 'regional name');
+assert.ok(!isNewIngredient('5', R, []) && !isNewIngredient('1111', R, []), 'needs a letter');
 
 // Main ingredients: the head noun decides, the recipe name lifts a tag to the top
 assert.ok(mainWeight('Chilli bean sauce') < mainWeight('Chillies'));
