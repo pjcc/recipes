@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient, usageCount } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient, usageCount, tagCount } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -143,6 +143,16 @@ async function firebaseStore() {
       if (state.people.requests.some((r) => r.id === email)) b.delete(F.doc(db, 'requests', email));
       await b.commit();
     },
+    // A new name is an update. A new email is a new allowed doc (the email is its
+    // id) plus deleting the old one, in one batch so nobody is briefly locked out
+    async updatePerson(email, newEmail, name) {
+      name = String(name || '').slice(0, 80);
+      if (newEmail === email) return F.updateDoc(F.doc(db, 'allowed', email), { name });
+      const b = F.writeBatch(db);
+      this._allow(b, newEmail, name);
+      b.delete(F.doc(db, 'allowed', email));
+      await b.commit();
+    },
     async block(email, name) {
       const b = F.writeBatch(db);
       const me = state.user.email.toLowerCase();
@@ -158,7 +168,12 @@ async function firebaseStore() {
       F.onSnapshot(col, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
       F.onSnapshot(F.doc(db, 'meta', 'inspiration'), (d) => { state.inspiration = (d.exists() && d.data().items) || []; renderInspiration(); }, () => {});
       F.onSnapshot(F.doc(db, 'meta', 'categories'), (d) => { state.categories = (d.exists() && d.data().items) || []; categoriesChanged(); }, () => {});
-      F.onSnapshot(F.doc(db, 'meta', 'ingredients'), (d) => { state.added = (d.exists() && d.data().items) || []; renderFind(); }, () => {});
+      // A listener that errors (rules not published yet, connection refused) stops
+      // for good, so watch again after a pause rather than wait for a reload
+      const watchAdded = () => F.onSnapshot(F.doc(db, 'meta', 'ingredients'),
+        (d) => { state.added = (d.exists() && d.data().items) || []; renderFind(); },
+        () => setTimeout(watchAdded, 30000));
+      watchAdded();
     },
     saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
     // arrayUnion, so two people adding at once do not overwrite each other
@@ -202,7 +217,7 @@ function demoStore() {
     async sendLink() {}, async sendInvite() {}, linkPending() { return false; }, async finishLink() {},
     async myRequest() { return null; }, async requestAccess() {},
     watchPeople(cb) { cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [] }); },
-    async addPerson() {}, async block() {}, async removePerson() {}, async unblock() {},
+    async addPerson() {}, async updatePerson() {}, async block() {}, async removePerson() {}, async unblock() {},
     async subscribe(cb) {
       listener = cb;
       if (!data) {
@@ -531,15 +546,21 @@ function tagList() {
   if (!dlg.open) dlg.showModal();
 }
 
-// Everyone's typed-in ingredients. One no recipe uses can be deleted; a used
-// one stays, since it is a tag on a recipe anyway
+// Everyone's typed-in ingredients. One that is no recipe's tag can be deleted; one
+// that is stays, since it shows in the chips as a recipe tag anyway
 function ingredientList() {
   const dlg = $('#ing-dlg');
   const rows = [...state.added].sort((a, b) => a.localeCompare(b)).map((name) => {
-    const used = usageCount(state.recipes, name);
+    const used = tagCount(state.recipes, name);
     return h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: name }),
       used ? h('span', { class: 'n', text: `Used in ${used} ${used === 1 ? 'recipe' : 'recipes'}` })
-        : armedButton('Delete', async () => { await store.removeIngredient(name); toast(`Deleted \u2018${name}\u2019`); }));
+        : armedButton('Delete', async () => {
+          const before = state.added;
+          state.added = before.filter((n) => n !== name);
+          renderFind();
+          try { await store.removeIngredient(name); } catch (e) { state.added = before; renderFind(); throw e; }
+          toast(`Deleted \u2018${name}\u2019`);
+        }));
   });
   dlg.replaceChildren(
     h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Typed-in ingredients' }),
@@ -616,14 +637,20 @@ $('#sort').value = state.sort;
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; localStorage.setItem('sort', state.sort); renderList(); });
 
 // ---------- Ingredient combobox (shared by finder and form) ----------
-function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false }) {
+function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false, split = null }) {
   let active = -1, items = [];
   const close = () => { optionsEl.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
-  const commit = (name) => {
-    name = String(name || '').trim().slice(0, LIMITS.tag);
-    if (!name) return;
-    const cur = get();
-    if (!cur.some((t) => t.toLowerCase() === name.toLowerCase()) && cur.length < LIMITS.tags) { set([...cur, name]); rememberIngredients([name]); }
+  const commit = (raw) => {
+    raw = String(raw || '').trim();
+    if (!raw) return;
+    // 'feta, spinach, 2 lemons' in the box adds three, as Paste a list does
+    const names = split && /[,;\n\r\u2022]/.test(raw) ? split(raw) : [raw.slice(0, LIMITS.tag)];
+    const cur = get(), added = [];
+    for (const name of names) {
+      if (cur.length + added.length >= LIMITS.tags) break;
+      if (![...cur, ...added].some((t) => t.toLowerCase() === name.toLowerCase())) added.push(name);
+    }
+    if (added.length) { set([...cur, ...added]); rememberIngredients(added); }
     input.value = '';
     renderTags();
     if (!closeOnPick) { open(); return; }
@@ -670,6 +697,13 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
   };
   input.addEventListener('input', open);
   input.addEventListener('focus', open);
+  // A text box drops a pasted list's line breaks, so split it before it lands
+  if (split) input.addEventListener('paste', (e) => {
+    const text = e.clipboardData && e.clipboardData.getData('text');
+    if (!text || !/[,;\n\r\u2022]/.test(text.trim())) return;
+    e.preventDefault();
+    commit(`${input.value} ${text}`.trim());
+  });
   input.addEventListener('blur', () => setTimeout(close, 120));
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -703,7 +737,12 @@ function rememberIngredients(names) {
   for (const n of names) if (isNewIngredient(n, state.recipes, [...state.added, ...fresh])) fresh.push(n);
   const room = ADDED_MAX - state.added.length;
   if (!fresh.length || room <= 0) return;
-  store.addIngredients(fresh.slice(0, room)).catch((e) => {
+  const saving = fresh.slice(0, room);
+  state.added = [...state.added, ...saving];
+  renderFind();
+  store.addIngredients(saving).catch((e) => {
+    state.added = state.added.filter((n) => !saving.includes(n));
+    renderFind();
     if (addedWarned) return;
     addedWarned = true;
     toast(e && e.code === 'permission-denied' ? 'Ingredients typed in cannot be saved for everyone yet: the database rules need publishing (see SETUP)' : 'Could not save that ingredient for everyone');
@@ -713,7 +752,7 @@ function rememberIngredients(names) {
 // ---------- Finder ----------
 const finder = tagInput({
   root: $('[data-combobox=find]'), input: $('#find-input'), listEl: $('#find-tags'), optionsEl: $('#find-options'),
-  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true,
+  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true, split: bulkTerms,
 });
 function afterPick() { $('#find-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 
@@ -842,7 +881,6 @@ function renderDetail(id) {
 
 const sig = (r) => JSON.stringify([r.name, r.category, r.image, r.ingredients, r.steps, r.tags, r.servings, r.totalTime, r.sourceUrl, r.links]);
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'the web'; } };
-const backBtn = () => h('button', { type: 'button', class: 'icon-btn back-btn', 'aria-label': 'Back to list', onclick: goBack }, icon('back'));
 
 function mineBlock(r) {
   const save = (fields, label) => store.update(r.id, fields).then(() => label && savedNote(label)).catch(saveFailed);
@@ -1144,7 +1182,7 @@ function renderForm(id) {
     h('div', { class: 'field-help', text: 'Keeps the ingredients and steps, drops the life story. Some sites (and Instagram) block this; fill the form in by hand instead.' }),
     fetchMsg, choose),
   field('Name', name),
-  h('div', { class: 'grid-2' }, field('Category', cat), field('Link to original', source)),
+  h('div', { class: 'grid-2' }, field('Tag', cat), field('Link to original', source)),
   field('Ingredients', ingredients, 'One per line, with amounts if you have them.'),
   field('Method', steps, 'One step per line.'),
   h('div', { class: 'grid-2' }, field('Serves', servings), field('Time', time)),
@@ -1236,6 +1274,40 @@ function armedButton(label, run) {
 
 // Invites sent this session, so a list refresh keeps showing 'Invite sent'
 const invited = new Set();
+// Edit turns the row into a small form. Your own email and an admin's stay fixed:
+// a new email is a new allowed doc, and the admin flag is set only in the console
+function editPersonButton(a, me) {
+  return h('button', { type: 'button', class: 'btn', text: 'Edit', onclick: (e) => {
+    const li = e.currentTarget.closest('.person');
+    const fixed = a.id === me || a.admin === true;
+    const email = h('input', { type: 'email', value: a.id, autocomplete: 'off', inputmode: 'email', disabled: fixed, 'aria-label': 'Email' });
+    const name = h('input', { type: 'text', value: a.name || '', maxlength: 80, autocomplete: 'off', placeholder: 'Name', 'aria-label': 'Name' });
+    const err = h('p', { class: 'field-error', role: 'alert' });
+    const form = h('form', { class: 'add-person edit-person', novalidate: true, onsubmit: async (ev) => {
+      ev.preventDefault();
+      err.textContent = '';
+      const em = email.value.trim().toLowerCase();
+      if (!EMAIL_RE.test(em)) { err.textContent = 'Enter a full email address.'; return; }
+      if (em !== a.id && state.people.allowed.some((x) => x.id === em)) { err.textContent = 'That address already has access.'; return; }
+      const save = form.querySelector('[type=submit]'); save.disabled = true;
+      try {
+        await store.updatePerson(a.id, em, name.value.trim());
+        toast(em === a.id ? 'Saved' : `Moved access to ${em}`);
+        renderPeople();
+      } catch (x) {
+        err.textContent = x && x.code === 'permission-denied' ? 'Not saved: the database rules need publishing (see SETUP).' : `Not saved (${(x && x.code) || 'check your connection'}).`;
+        save.disabled = false;
+      }
+    } },
+    email, name,
+    h('div', { class: 'person-actions' },
+      h('button', { type: 'submit', class: 'btn btn-primary', text: 'Save' }),
+      h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: renderPeople })));
+    li.replaceChildren(form, err);
+    name.focus();
+  } });
+}
+
 function inviteButton(email) {
   const b = h('button', { type: 'button', class: 'btn', text: invited.has(email) ? 'Invite sent' : 'Invite', disabled: invited.has(email),
     title: 'Email them a sign-in link', onclick: async () => {
@@ -1279,8 +1351,8 @@ function renderAdmin() {
 
   // Three cards: people, the recipes themselves, and the services behind them
   const sub = (text, id) => h('h3', { class: 'admin-sub', text, id });
+  // No back arrow: the header's tabs and title already leave the page
   $('#admin-view').replaceChildren(h('div', { class: 'admin' },
-    h('div', { class: 'd-top' }, backBtn()),
     h('h1', { text: 'Admin' }),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'People' }),
@@ -1420,7 +1492,7 @@ function renderPeople() {
   $('#ap-allowed-h').textContent = `Has access (${allowed.length})`;
   $('#ap-allowed').replaceChildren(...sorted.map((a) => row(a.id, a.name,
     a.addedBy ? `added by ${a.addedBy === me ? 'you' : a.addedBy}${a.addedAt ? ` on ${when(a.addedAt)}` : ''}` : '',
-    a.id === me ? [] : [inviteButton(a.id), armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))],
+    [editPersonButton(a, me), ...(a.id === me ? [] : [inviteButton(a.id), armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))])],
     a.id === me ? 'You' : a.admin === true ? 'Admin' : '')));
 
   $('#ap-blocked-s').hidden = !blocked.length;

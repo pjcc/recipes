@@ -443,6 +443,10 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 .person-meta { color: var(--muted); font-size: .8rem; }
 .person-actions { display: flex; gap: .4rem; }
 .person-actions .btn { min-block-size: 36px; padding: .3rem .8rem; font-size: .875rem; }
+.edit-person { flex: 1 1 100%; }
+.edit-person input:disabled { opacity: .6; }
+.person > .field-error { flex: 1 1 100%; margin: 0; }
+.person > .field-error:empty { display: none; }
 .pill { display: inline-block; margin-inline-start: .4rem; padding: 0 .45rem; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: .7rem; font-weight: 650; vertical-align: middle; }
 .add-person { display: grid; gap: .5rem; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; }
 @container (inline-size < 30rem) { .add-person { grid-template-columns: minmax(0, 1fr); } }
@@ -494,6 +498,8 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 /* What can I make? - paste a list */
 .bulk { margin-block: .5rem .75rem; }
 .bulk-box { display: grid; gap: .4rem; }
+/* Same line box as the Paste a list button it replaces, so nothing jumps */
+.bulk-box > .label { padding-block-start: .25rem; font-size: .88rem; line-height: 1.5; }
 .bulk-box textarea { inline-size: 100%; }
 .bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 

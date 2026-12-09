@@ -1,4 +1,4 @@
-// Firestore rules tests (85 cases). The emulator refuses a rules file outside its
+// Firestore rules tests (90 cases). The emulator refuses a rules file outside its
 // project folder and Node resolves packages from the test file's folder, so run
 // from a scratch folder that has firebase-tools@13, @firebase/rules-unit-testing
 // and firebase installed, with copies laid out as firestore.rules and tests/:
@@ -105,7 +105,12 @@ const cases = [
   ['admin cannot add non-email id', () => assertFails(setDoc(doc(admin, 'allowed/not-an-email'), person()))],
   ['admin cannot spoof addedBy', () => assertFails(setDoc(doc(admin, 'allowed/n4@example.com'), person({ addedBy: 'ann@example.com' })))],
   ['admin cannot client-date addedAt', () => assertFails(setDoc(doc(admin, 'allowed/n5@example.com'), person({ addedAt: new Date(0) })))],
-  ['admin cannot edit an allowed doc', () => assertFails(updateDoc(doc(admin, 'allowed/bob@example.com'), { admin: true }))],
+  ['admin cannot grant admin by update', () => assertFails(updateDoc(doc(admin, 'allowed/bob@example.com'), { admin: true }))],
+  ['admin can rename a person', () => assertSucceeds(updateDoc(doc(admin, 'allowed/bob@example.com'), { name: 'Robert' }))],
+  ['admin cannot change addedBy', () => assertFails(updateDoc(doc(admin, 'allowed/bob@example.com'), { addedBy: 'x@example.com' }))],
+  ['admin name capped at 80', () => assertFails(updateDoc(doc(admin, 'allowed/bob@example.com'), { name: 'x'.repeat(81) }))],
+  ['non-admin cannot rename', () => assertFails(updateDoc(doc(ann, 'allowed/bob@example.com'), { name: 'Bobby' }))],
+  ['admin moves access to a new email in one batch', () => { const b = writeBatch(admin); b.set(doc(admin, 'allowed/bob2@example.com'), person({ name: 'Bob' })); b.delete(doc(admin, 'allowed/bob@example.com')); return assertSucceeds(b.commit()); }],
   ['admin cannot remove self', () => assertFails(deleteDoc(doc(admin, 'allowed/admin@example.com')))],
   ['non-admin cannot remove people', () => assertFails(deleteDoc(doc(ann, 'allowed/bob@example.com')))],
   ['admin can remove someone', () => assertSucceeds(deleteDoc(doc(admin, 'allowed/bob@example.com')))],
