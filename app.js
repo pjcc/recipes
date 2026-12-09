@@ -1473,9 +1473,9 @@ const outItem = (text, href, n) => h('li', {}, href ? h('a', { href, target: '_b
   n ? h('span', { class: 'n', text: recipesText(n) }) : null);
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
-// Two lists: the go-to places saved with the recipe box (the spreadsheet's
-// list), then every other website a recipe links to. A site that is also a
-// go-to place shows its count there and is not listed twice
+// One list, most used first: the go-to places saved with the recipe box (the
+// spreadsheet's list) and every website a recipe links to. A website that is a
+// go-to place counts towards it rather than appearing twice
 let sitesAll = false;
 function renderInspiration() {
   const counts = new Map();
@@ -1485,24 +1485,23 @@ function renderInspiration() {
     if (host) counts.set(host, (counts.get(host) || 0) + 1);
   }
   const claimed = new Set();
-  const insp = state.inspiration.map((s) => {
+  const rows = state.inspiration.map((s, i) => {
     const href = sourceHref(s);
     const host = href && !/instagram\.com$/.test(hostOf(href)) ? hostOf(href) : '';
     let n = 0;
     if (host) for (const [k, c] of counts) if (k === host || k.endsWith(`.${host}`)) { n += c; claimed.add(k); }
-    return outItem(s, href, n);
+    return { text: s, href, n, i };
   });
-  const sites = [...counts].filter(([k]) => !claimed.has(k)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  $('#insp-head').hidden = !insp.length;
-  $('#inspiration-list').replaceChildren(...insp);
-  $('#sites-head').hidden = !sites.length;
+  for (const [host, n] of counts) if (!claimed.has(host)) rows.push({ text: host, href: `https://${host}/`, n, i: Infinity });
+  // Ties: saved places in their saved order, then websites A to Z
+  rows.sort((a, b) => b.n - a.n || a.i - b.i || a.text.localeCompare(b.text));
   const SHOW = 8;
-  const items = sites.map(([host, n], i) => { const li = outItem(host, `https://${host}/`, n); li.hidden = i >= SHOW && !sitesAll; return li; });
-  const more = sites.length > SHOW && !sitesAll
-    ? h('li', { class: 'source-more' }, h('button', { type: 'button', class: 'link-btn', text: `Show all ${sites.length}`, onclick: () => { sitesAll = true; renderInspiration(); } }))
+  const items = rows.map((r, i) => { const li = outItem(r.text, r.href, r.n); li.hidden = i >= SHOW && !sitesAll; return li; });
+  const more = rows.length > SHOW && !sitesAll
+    ? h('li', { class: 'source-more' }, h('button', { type: 'button', class: 'link-btn', text: `Show all ${rows.length}`, onclick: () => { sitesAll = true; renderInspiration(); } }))
     : null;
-  $('#sites-list').replaceChildren(...items, ...(more ? [more] : []));
-  $('#inspiration').hidden = !insp.length && !sites.length;
+  $('#inspiration-list').replaceChildren(...items, ...(more ? [more] : []));
+  $('#inspiration').hidden = !rows.length;
 }
 
 // Light dismiss for the menu where closedby is not supported (Safari)

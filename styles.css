@@ -450,7 +450,6 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 .source-list a:hover { text-decoration: underline; }
 .source-list li.source-more { border: 0; }
 .source-list .n { flex: none; color: var(--muted); font-size: .8rem; }
-.source-sub { margin: .75rem 0 0; font-size: .75rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .fill-failed { margin-block-start: .75rem; font-size: .9rem; }
 .fill-failed summary { cursor: pointer; color: var(--muted); }
 .fill-failed ul { margin: .5rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }

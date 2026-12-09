@@ -219,3 +219,9 @@ New prompts are added at the end as they come in.
 
 > please. for 1 - if this makes sense, create a ranked list of likeliest ingredients to be the 'main' thing. ie. if there is paneer, that's likely. salt, probably bottom of the list unless it's eg. 'salt and pepper tofu/squid'.
 > go
+
+### 17:41 UTC
+
+> remove subheaders Go-to places for ideas and Other websites your recipes link to. just have sources be one list sorted by most used
+>
+> then push merge
