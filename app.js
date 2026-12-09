@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient, usageCount } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -158,7 +158,7 @@ async function firebaseStore() {
       F.onSnapshot(col, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
       F.onSnapshot(F.doc(db, 'meta', 'inspiration'), (d) => { state.inspiration = (d.exists() && d.data().items) || []; renderInspiration(); }, () => {});
       F.onSnapshot(F.doc(db, 'meta', 'categories'), (d) => { state.categories = (d.exists() && d.data().items) || []; categoriesChanged(); }, () => {});
-      F.onSnapshot(F.doc(db, 'meta', 'ingredients'), (d) => { state.added = (d.exists() && d.data().items) || []; }, () => {});
+      F.onSnapshot(F.doc(db, 'meta', 'ingredients'), (d) => { state.added = (d.exists() && d.data().items) || []; renderFind(); }, () => {});
     },
     saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
     // arrayUnion, so two people adding at once do not overwrite each other
@@ -223,7 +223,7 @@ function demoStore() {
     async remove(id) { delete data.recipes[id]; save(); },
     async importMany(items) { for (const { id, data: d } of items) data.recipes[id] = { id, ...d, updatedAt: Date.now() }; save(); },
     async saveCategories(items) { data.categories = items; state.categories = items; save(); categoriesChanged(); },
-    async addIngredients(names) { data.ingredients = [...(data.ingredients || []), ...names]; state.added = data.ingredients; save(); },
+    async addIngredients(names) { data.ingredients = [...(data.ingredients || []), ...names]; state.added = data.ingredients; save(); renderFind(); },
     async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Other') === from) r.category = to; save(); },
     async idToken() { return ''; },
   };
@@ -737,10 +737,15 @@ $('#bulk-add').addEventListener('click', () => {
 });
 
 function renderFind() {
-  const quick = topTags(state.recipes, 14).filter((t) => !state.findTags.some((x) => x.toLowerCase() === t.name.toLowerCase()));
+  // Most used first, then everyone's hand-typed ingredients, even unused ones
+  const key = (n) => n.toLowerCase();
+  const top = topTags(state.recipes, 14);
+  const seen = new Set(top.map((t) => key(t.name)));
+  const hand = state.added.filter((n) => !seen.has(key(n)) && seen.add(key(n))).map((n) => ({ name: n, used: usageCount(state.recipes, n) }));
+  const quick = [...top, ...hand].filter((t) => !state.findTags.some((x) => key(x) === key(t.name)));
   $('#find-quick').replaceChildren(...quick.map((t) => h('button', {
     type: 'button', class: 'chip', onclick: () => { state.findTags = [...state.findTags, t.name]; finder.renderTags(); renderFind(); },
-  }, t.name, h('span', { class: 'n', text: String(t.used) }))));
+  }, t.name, t.used ? h('span', { class: 'n', text: String(t.used) }) : null)));
   const chosen = state.findTags;
   const ul = $('#find-list');
   if (!chosen.length) {
