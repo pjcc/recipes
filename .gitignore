@@ -5,3 +5,5 @@ node_modules/
 *.log
 ~$*
 Recipes.xlsx
+# Prompt log: kept locally, rebuilt by tools/build-prompts-doc.py
+docs/04-prompts.md

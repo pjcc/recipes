@@ -228,7 +228,13 @@ body[data-pane2=admin] .view-admin { display: block; }
 /* Finder's common ingredients wrap on touch too, so all of them show */
 #find-quick { flex-wrap: wrap; overflow: visible; }
 #status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
-#tag-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
+#tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
+.ing-list { list-style: none; margin: 0; padding: 0; max-block-size: 55vh; overflow-y: auto; }
+.ing-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 48px; border-block-end: 1px solid var(--line); }
+.ing-row:last-child { border-block-end: 0; }
+.ing-name { font-weight: 600; overflow-wrap: anywhere; }
+.ing-row .n { flex: none; color: var(--muted); font-size: .85rem; }
+.ing-row .btn { flex: none; min-block-size: 36px; padding-block: .25rem; }
 .tag-form { display: grid; gap: .9rem; }
 .tag-form .field { display: grid; gap: .3rem; }
 .tag-form .hint { margin: -.4rem 0 0; }
