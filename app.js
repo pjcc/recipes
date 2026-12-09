@@ -1063,7 +1063,7 @@ function renderDetail(id) {
         h('ol', { class: 'steps', id: 'd-steps' }, r.steps.map((s, i) => h('li', {},
           h('label', {}, h('input', { type: 'checkbox', id: `step-${i}`, 'aria-label': `Step ${i + 1} done` }), h('span', { dataset: { raw: s }, text: convertText(s, state.units) })))))) : null),
     h('div', { class: 'd-actions' },
-      h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Edit recipe' }),
+      h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Edit' }),
       'wakeLock' in navigator ? h('button', { type: 'button', class: 'btn wake', 'aria-pressed': 'false', onclick: toggleWake, text: 'Keep screen on' }) : null,
       r.image ? null : h('button', { type: 'button', class: 'btn', text: 'Find a photo', onclick: (e) => photoInto(r, e.currentTarget) }),
       h('button', { type: 'button', class: 'btn btn-danger', onclick: () => confirmDelete(r), text: 'Delete' })),
@@ -1077,7 +1077,7 @@ function mineBlock(r) {
   const save = (fields, label) => store.update(r.id, fields).then(() => label && savedNote(label)).catch(saveFailed);
   const cooked = h('button', { type: 'button', class: 'toggle', id: 'd-cooked', 'aria-pressed': String(!!r.cooked),
     onclick: (e) => { const v = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(v)); save({ cooked: v }); } },
-  icon('check'), 'Cooked it');
+  icon('check'), 'Cooked');
 
   const stars = h('fieldset', { class: 'stars', id: 'd-stars' }, h('legend', { class: 'visually-hidden', text: 'Rating' }));
   for (let n = 5; n >= 1; n--) {
@@ -1401,7 +1401,7 @@ function renderForm(id) {
   h('div', { class: 'grid-2' }, field('Serves', servings), field('Time', time)),
   errorEl,
   h('div', { class: 'form-actions' },
-    h('button', { type: 'submit', class: 'btn btn-primary', text: editing ? 'Save changes' : 'Save recipe' }),
+    h('button', { type: 'submit', class: 'btn btn-primary', text: editing ? 'Save' : 'Save recipe' }),
     h('button', { type: 'button', class: 'btn btn-quiet', text: 'Cancel', onclick: () => { formGuard = null; goBack(); } })));
   $('#form-view').replaceChildren(form);
   // Changed means any field differs from how it opened, typed or fetched

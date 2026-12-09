@@ -442,7 +442,10 @@ body[data-pane2=admin] .view-admin { display: block; }
 .d-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 1.25rem; margin-block-start: 1.5rem; }
 .d-missing { background: var(--card-2); border-radius: var(--radius-card); padding: 1rem; display: grid; gap: .6rem; justify-items: start; }
 .d-missing p { margin: 0; color: var(--muted); }
-.wake { font-size: .85rem; }
+/* Edit, Keep screen on, Find a photo and Delete: one size */
+.d-actions .btn { font-size: .85rem; }
+/* On: highlighted border while the screen is kept awake */
+.wake[aria-pressed=true] { border-color: var(--basil); box-shadow: inset 0 0 0 1px var(--basil); }
 
 /* ---------- Form ---------- */
 .view-form { padding: 1rem 1.25rem 2rem; }
