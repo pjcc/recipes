@@ -257,6 +257,11 @@ body[data-pane2=admin] .view-admin { display: block; }
 .ing-list { list-style: none; margin: 0; padding: 0; }
 .ing-sub { margin: 0 0 .25rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .ing-list + .ing-sub, .hint + .ing-sub { margin-block-start: 1.25rem; }
+/* 'In recipes' and 'Used in' are sortable column headers */
+.ing-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.ing-sort { display: inline-flex; align-items: center; gap: .3rem; min-block-size: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.ing-sort:hover { color: var(--ink); }
+.ing-arrow { font-size: .65rem; }
 .ing-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 48px; border-block-end: 1px solid var(--line); }
 .ing-row:last-child { border-block-end: 0; }
 .ing-name { font-weight: 600; overflow-wrap: anywhere; }

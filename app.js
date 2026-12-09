@@ -604,6 +604,7 @@ function tagList() {
 
 // Everyone's typed-in ingredients. One that is no recipe's tag can be deleted; one
 // that is stays, since it shows in the chips as a recipe tag anyway
+let ingSort = { key: 'name', dir: 1 };
 function ingredientList() {
   const dlg = $('#ing-dlg');
   const rows = [...state.added].sort((a, b) => a.localeCompare(b)).map((name) => {
@@ -621,17 +622,23 @@ function ingredientList() {
   // Below: every ingredient the recipes use, for reference (they belong to
   // recipes, so they are changed by editing a recipe, not here)
   const typed = new Set(state.added.map((n) => n.toLowerCase()));
+  const { key, dir } = ingSort;
   const inRecipes = topTags(state.recipes, Infinity).filter((t) => !typed.has(t.name.toLowerCase()))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => (key === 'used' ? (a.used - b.used) * dir : 0) || a.name.localeCompare(b.name) * (key === 'name' ? dir : 1))
     .map((t) => h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: t.name }),
-      h('span', { class: 'n', text: `Used in ${t.used} ${t.used === 1 ? 'recipe' : 'recipes'}` })));
+      h('span', { class: 'n', text: String(t.used) })));
+  // Both column headers sort: name A to Z by default, Used in most first on its first press
+  const sortBtn = (k, label) => h('button', { type: 'button', class: 'ing-sort', id: `ing-sort-${k}`,
+    'aria-label': `${label}, sort${key === k ? (dir > 0 ? ', ascending' : ', descending') : ''}`,
+    onclick: () => { ingSort = key === k ? { key: k, dir: -dir } : { key: k, dir: k === 'used' ? -1 : 1 }; ingredientList(); $(`#ing-sort-${k}`).focus(); } },
+    label, key === k ? h('span', { class: 'ing-arrow', 'aria-hidden': 'true', text: dir > 0 ? '\u25b2' : '\u25bc' }) : null);
   dlg.replaceChildren(
     h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Ingredients' }),
     h('div', { class: 'ing-scroll' },
       h('h2', { class: 'ing-sub', text: 'Typed in' }),
       rows.length ? h('ul', { class: 'ing-list' }, rows)
         : h('p', { class: 'hint', text: 'Ingredients you type in that are not on the usual list show up here.' }),
-      inRecipes.length ? h('h2', { class: 'ing-sub', text: `In recipes (${inRecipes.length})` }) : null,
+      inRecipes.length ? h('h2', { class: 'ing-sub ing-head' }, sortBtn('name', `In recipes (${inRecipes.length})`), sortBtn('used', 'Used in')) : null,
       inRecipes.length ? h('ul', { class: 'ing-list' }, inRecipes) : null),
     h('div', { class: 'dialog-buttons' }, h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', autofocus: true, onclick: () => dlg.close() })));
   if (!dlg.open) dlg.showModal();
