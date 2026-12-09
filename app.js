@@ -1308,8 +1308,8 @@ function renderAdmin() {
 
   // Three cards: people, the recipes themselves, and the services behind them
   const sub = (text, id) => h('h3', { class: 'admin-sub', text, id });
+  // No back arrow: the header's tabs and title already leave the page
   $('#admin-view').replaceChildren(h('div', { class: 'admin' },
-    h('div', { class: 'd-top' }, backBtn()),
     h('h1', { text: 'Admin' }),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'People' }),
