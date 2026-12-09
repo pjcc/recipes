@@ -452,6 +452,8 @@ body[data-pane2=admin] .view-admin { display: block; }
 .rform { display: grid; gap: 1.1rem; max-inline-size: 44rem; }
 .rform h1 { font: 1.6rem/1.2 var(--serif); }
 .fetch-box { display: grid; gap: .5rem; padding: 1rem; border-radius: var(--radius-card); background: var(--card-2); }
+/* The message and recipe choices take no room (or gap) until they have something to show */
+.fetch-box > :empty { display: none; }
 .fetch-row { display: flex; gap: .5rem; }
 .fetch-row input { flex: 1; min-inline-size: 0; }
 .field-help { font-size: .8rem; color: var(--muted); margin-block-start: .25rem; }
