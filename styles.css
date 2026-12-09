@@ -209,6 +209,9 @@ body[data-pane2=admin] .view-admin { display: block; }
 .view-empty { display: none; }
 @media (width >= 60rem) { body[data-pane2=none] .view-empty { display: grid; place-items: center; block-size: 100%; } }
 .empty-note { color: var(--muted); font-family: var(--serif); font-size: 1.25rem; }
+.chef-quote { margin: 0; padding: 2rem; max-inline-size: 34rem; text-align: center; }
+.chef-quote blockquote { margin: 0; font: 1.45rem/1.4 var(--serif); color: var(--ink); text-wrap: balance; }
+.chef-quote figcaption { margin-block-start: .9rem; color: var(--muted); font-size: .95rem; }
 
 /* ---------- List toolbar ---------- */
 .toolbar { padding: 1rem 1rem .25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
@@ -252,6 +255,8 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip-icon:hover { color: var(--ink); }
 /* Close under the tags: pulls back most of the filters' .75rem gap */
 /* Chips stay on one line; Sort drops below, right-aligned, only if they cannot share it */
+/* Tags pencil at the right of its line, in a column with the field's pencil and Sort */
+.cat-edit { margin-inline-start: auto; }
 #status-chips { flex: 0 1 auto; flex-wrap: nowrap; overflow: visible; }
 /* Status chips with Sort at the end of the same line */
 .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: -.35rem; }

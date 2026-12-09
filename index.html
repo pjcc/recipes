@@ -127,7 +127,8 @@
       <!-- Pane 2: recipe or form -->
       <section class="pane pane2" id="pane2" aria-label="Recipe">
         <div class="view view-empty">
-          <p class="empty-note">Pick a recipe to see it here.</p>
+          <!-- A chef quote while no recipe is open (wide screens) -->
+          <figure class="chef-quote"><blockquote id="quote-text"></blockquote><figcaption id="quote-by"></figcaption></figure>
         </div>
         <article class="view view-detail" id="detail" aria-labelledby="d-name"></article>
         <div class="view view-form" id="form-view"></div>

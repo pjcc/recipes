@@ -4,6 +4,7 @@
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
 import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient, usageCount, tagCount } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
+import { QUOTES } from './quotes.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
 
@@ -421,6 +422,12 @@ function route() {
   state.route = r;
   body.dataset.pane2 = r.name === 'detail' ? 'detail' : r.name === 'form' ? 'form' : r.name === 'admin' ? 'admin' : 'none';
   if (r.name === 'admin') { $('#menu').close(); renderAdmin(); }
+  // A fresh chef quote each time the right-hand pane comes back empty
+  if (body.dataset.pane2 === 'none' && (prev.name !== 'home' || !$('#quote-text').textContent)) {
+    const [text, by] = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    $('#quote-text').textContent = `\u201c${text}\u201d`;
+    $('#quote-by').textContent = by;
+  }
   for (const a of document.querySelectorAll('.tabs a')) {
     const tab = a.dataset.tab;
     const current = tab === 'add' ? r.name === 'form' && !r.id : r.name === 'home' || r.name === 'detail';
@@ -452,7 +459,7 @@ function renderCats() {
   }, value ? h('span', { class: 'dot' }) : null, label, h('span', { class: 'n', text: String(n) }));
   box.replaceChildren(chip('', 'All', state.recipes.length), ...catList().map((c) => chip(c.name, c.name, counts.get(c.name) || 0)),
     // Last in the row, so it wraps only when the row is full; New tag is inside
-    h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Edit tags', title: 'Edit tags', onclick: tagList }, icon('edit')));
+    h('button', { type: 'button', class: 'chip chip-icon cat-edit', 'aria-label': 'Edit tags', title: 'Edit tags', onclick: tagList }, icon('edit')));
 }
 
 // ---------- Tags (recipe categories): order and colour are shared in meta/categories ----------
