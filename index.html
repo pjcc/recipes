@@ -128,7 +128,10 @@
       <section class="pane pane2" id="pane2" aria-label="Recipe">
         <div class="view view-empty">
           <!-- A chef quote while no recipe is open (wide screens) -->
-          <figure class="chef-quote"><blockquote id="quote-text"></blockquote><figcaption id="quote-by"></figcaption></figure>
+          <div class="empty-pane">
+            <figure class="chef-quote"><blockquote id="quote-text"></blockquote><figcaption id="quote-by"></figcaption></figure>
+            <button type="button" class="btn random-btn" id="random-recipe"><svg aria-hidden="true"><use href="icons/sprite.svg#shuffle"/></svg>Random recipe</button>
+          </div>
         </div>
         <article class="view view-detail" id="detail" aria-labelledby="d-name"></article>
         <div class="view view-form" id="form-view"></div>

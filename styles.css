@@ -209,7 +209,9 @@ body[data-pane2=admin] .view-admin { display: block; }
 .view-empty { display: none; }
 @media (width >= 60rem) { body[data-pane2=none] .view-empty { display: grid; place-items: center; block-size: 100%; } }
 .empty-note { color: var(--muted); font-family: var(--serif); font-size: 1.25rem; }
-.chef-quote { margin: 0; padding: 2rem; max-inline-size: 34rem; text-align: center; }
+.empty-pane { display: grid; justify-items: center; gap: .5rem; }
+.chef-quote { margin: 0; padding: 2rem 2rem 1rem; max-inline-size: 34rem; text-align: center; }
+.random-btn svg { inline-size: 18px; block-size: 18px; fill: currentColor; }
 .chef-quote blockquote { margin: 0; font: 1.45rem/1.4 var(--serif); color: var(--ink); text-wrap: balance; }
 .chef-quote figcaption { margin-block-start: .9rem; color: var(--muted); font-size: .95rem; }
 

@@ -915,6 +915,12 @@ const finder = tagInput({
 });
 function afterPick() { $('#list-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 $('#ing-edit').addEventListener('click', ingredientList);
+// Opens one of the recipes the sidebar is showing right now, filters and all
+$('#random-recipe').addEventListener('click', () => {
+  const cards = [...document.querySelectorAll('#list .card')];
+  if (!cards.length) { toast('No recipes in the list to pick from'); return; }
+  location.hash = cards[Math.floor(Math.random() * cards.length)].getAttribute('href');
+});
 // The X in the box clears every chosen ingredient (and any words typed)
 $('#find-clear').addEventListener('click', () => {
   $('#find-input').value = '';
