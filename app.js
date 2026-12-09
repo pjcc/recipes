@@ -313,7 +313,7 @@ function onRecipes(list) {
   renderFind();
   if (state.route.name === 'detail') patchDetail();
   if (state.route.name === 'admin') { renderAdminStats(); renderFill(); }
-  renderSites();
+  renderInspiration();
 }
 
 // ---------- Router ----------
@@ -1467,24 +1467,41 @@ function sourceHref(s) {
   const k = KNOWN_SOURCES.find(([re]) => re.test(t));
   return k ? k[1] : '';
 }
-const outItem = (text, href, n) => h('li', {}, href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer', text }) : text, n ? h('span', { class: 'n', text: ` ${n}` }) : null);
+const recipesText = (n) => `${n} recipe${n === 1 ? '' : 's'}`;
+const outItem = (text, href, n) => h('li', {}, href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer', text }) : h('span', { text }),
+  n ? h('span', { class: 'n', text: recipesText(n) }) : null);
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
+// Two lists: the go-to places saved with the recipe box (the spreadsheet's
+// list), then every other website a recipe links to. A site that is also a
+// go-to place shows its count there and is not listed twice
+let sitesAll = false;
 function renderInspiration() {
-  $('#inspiration-list').replaceChildren(...state.inspiration.map((s) => outItem(s, sourceHref(s))));
-  renderSites();
-}
-
-// Websites the recipes link to, most used first
-function renderSites() {
   const counts = new Map();
   for (const r of state.recipes) {
     if (!FETCHABLE(r.sourceUrl)) continue;
-    try { const host = new URL(r.sourceUrl).hostname.replace(/^www\./, ''); counts.set(host, (counts.get(host) || 0) + 1); } catch { /* skip */ }
+    const host = hostOf(r.sourceUrl);
+    if (host) counts.set(host, (counts.get(host) || 0) + 1);
   }
-  const top = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
-  $('#sites-head').hidden = !top.length;
-  $('#sites-list').replaceChildren(...top.map(([host, n]) => outItem(host, `https://${host}/`, n)));
-  $('#inspiration').hidden = !state.inspiration.length && !top.length;
+  const claimed = new Set();
+  const insp = state.inspiration.map((s) => {
+    const href = sourceHref(s);
+    const host = href && !/instagram\.com$/.test(hostOf(href)) ? hostOf(href) : '';
+    let n = 0;
+    if (host) for (const [k, c] of counts) if (k === host || k.endsWith(`.${host}`)) { n += c; claimed.add(k); }
+    return outItem(s, href, n);
+  });
+  const sites = [...counts].filter(([k]) => !claimed.has(k)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  $('#insp-head').hidden = !insp.length;
+  $('#inspiration-list').replaceChildren(...insp);
+  $('#sites-head').hidden = !sites.length;
+  const SHOW = 8;
+  const items = sites.map(([host, n], i) => { const li = outItem(host, `https://${host}/`, n); li.hidden = i >= SHOW && !sitesAll; return li; });
+  const more = sites.length > SHOW && !sitesAll
+    ? h('li', { class: 'source-more' }, h('button', { type: 'button', class: 'link-btn', text: `Show all ${sites.length}`, onclick: () => { sitesAll = true; renderInspiration(); } }))
+    : null;
+  $('#sites-list').replaceChildren(...items, ...(more ? [more] : []));
+  $('#inspiration').hidden = !insp.length && !sites.length;
 }
 
 // Light dismiss for the menu where closedby is not supported (Safari)

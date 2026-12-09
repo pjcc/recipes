@@ -435,10 +435,14 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 .check-result { font-size: .9rem; }
 .dialog-buttons { display: flex; gap: .5rem; justify-content: flex-end; margin-block-start: 1rem; }
 .inspiration { margin-block-end: 1rem; }
-.source-list { margin: .25rem 0 .75rem; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }
-.source-list a { color: var(--ink); }
-.source-list .n { color: var(--muted); font-size: .85em; }
-.source-sub { margin: .5rem 0 0; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.source-list { list-style: none; margin: .3rem 0 .9rem; padding: 0; display: grid; gap: .1rem; }
+.source-list li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding-block: .2rem; border-block-end: 1px solid var(--line); }
+.source-list li:last-child { border-block-end: 0; }
+.source-list a { color: var(--ink); overflow-wrap: anywhere; text-decoration: none; }
+.source-list a:hover { text-decoration: underline; }
+.source-list li.source-more { border: 0; }
+.source-list .n { flex: none; color: var(--muted); font-size: .8rem; }
+.source-sub { margin: .75rem 0 0; font-size: .75rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .fill-failed { margin-block-start: .75rem; font-size: .9rem; }
 .fill-failed summary { cursor: pointer; color: var(--muted); }
 .fill-failed ul { margin: .5rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }
