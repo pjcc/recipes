@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients, isNewIngredient } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -45,6 +45,7 @@ const state = {
   byId: new Map(),
   inspiration: [],
   categories: [], // [{ name, colour }] from meta/categories: the tags' order and colours
+  added: [], // ingredients typed in by hand, shared by everyone (meta/ingredients)
   q: '', cat: '', status: '',
   sort: localStorage.getItem('sort') || 'az',
   units: localStorage.getItem('units') || 'as',
@@ -157,8 +158,11 @@ async function firebaseStore() {
       F.onSnapshot(col, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
       F.onSnapshot(F.doc(db, 'meta', 'inspiration'), (d) => { state.inspiration = (d.exists() && d.data().items) || []; renderInspiration(); }, () => {});
       F.onSnapshot(F.doc(db, 'meta', 'categories'), (d) => { state.categories = (d.exists() && d.data().items) || []; categoriesChanged(); }, () => {});
+      F.onSnapshot(F.doc(db, 'meta', 'ingredients'), (d) => { state.added = (d.exists() && d.data().items) || []; }, () => {});
     },
     saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
+    // arrayUnion, so two people adding at once do not overwrite each other
+    addIngredients(names) { return F.setDoc(F.doc(db, 'meta', 'ingredients'), { items: F.arrayUnion(...names) }, { merge: true }); },
     async renameCategory(from, to) {
       const ids = state.recipes.filter((r) => (r.category || 'Other') === from).map((r) => r.id);
       for (let i = 0; i < ids.length; i += 400) {
@@ -210,6 +214,7 @@ function demoStore() {
       }
       state.inspiration = data.inspiration; renderInspiration();
       state.categories = data.categories || [];
+      state.added = data.ingredients || [];
       save();
     },
     async update(id, fields) { Object.assign(data.recipes[id], fields, { updatedAt: Date.now() }); save(); },
@@ -218,6 +223,7 @@ function demoStore() {
     async remove(id) { delete data.recipes[id]; save(); },
     async importMany(items) { for (const { id, data: d } of items) data.recipes[id] = { id, ...d, updatedAt: Date.now() }; save(); },
     async saveCategories(items) { data.categories = items; state.categories = items; save(); categoriesChanged(); },
+    async addIngredients(names) { data.ingredients = [...(data.ingredients || []), ...names]; state.added = data.ingredients; save(); },
     async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Other') === from) r.category = to; save(); },
     async idToken() { return ''; },
   };
@@ -589,21 +595,29 @@ $('#sort').value = state.sort;
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; localStorage.setItem('sort', state.sort); renderList(); });
 
 // ---------- Ingredient combobox (shared by finder and form) ----------
-function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true }) {
+function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false }) {
   let active = -1, items = [];
   const close = () => { optionsEl.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
   const commit = (name) => {
     name = String(name || '').trim().slice(0, LIMITS.tag);
     if (!name) return;
     const cur = get();
-    if (!cur.some((t) => t.toLowerCase() === name.toLowerCase()) && cur.length < LIMITS.tags) set([...cur, name]);
+    if (!cur.some((t) => t.toLowerCase() === name.toLowerCase()) && cur.length < LIMITS.tags) { set([...cur, name]); rememberIngredients([name]); }
     input.value = '';
     renderTags();
-    open();
+    if (!closeOnPick) { open(); return; }
+    // Finder: close the list so the results show at once. On touch, drop the
+    // keyboard too and bring the results into view
+    close();
+    if (matchMedia('(pointer: coarse)').matches) { input.blur(); afterPick(); }
   };
   const renderTags = () => {
     listEl.replaceChildren(...get().map((t) => h('li', { class: 'tag-chip' }, t,
-      h('button', { type: 'button', 'aria-label': `Remove ${t}`, text: '×', onclick: () => { set(get().filter((x) => x !== t)); renderTags(); input.focus(); } }))));
+      h('button', { type: 'button', 'aria-label': `Remove ${t}`, text: '×', onclick: () => {
+        set(get().filter((x) => x !== t)); renderTags();
+        // Finder: focusing the box would open the suggestions over the results
+        if (!closeOnPick) input.focus();
+      } }))));
   };
   const highlight = () => {
     [...optionsEl.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
@@ -613,11 +627,12 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
   const open = () => {
     const q = input.value.trim();
     if (!q && document.activeElement !== input) { close(); return; }
-    items = suggest(q, state.recipes, get(), 8);
+    items = suggest(q, state.recipes, get(), 8, state.added);
     const typedNew = placeholderNew && q && !items.some((s) => s.name.toLowerCase() === q.toLowerCase());
     const opts = items.map((s, i) => h('li', { role: 'option', id: `${optionsEl.id}-${i}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); commit(s.name); } },
       h('span', {}, s.name, s.also ? h('span', { class: 'opt-also', text: ` (${s.also})` }) : null),
-      s.used ? h('span', { class: 'opt-used', text: `Used in ${s.used} ${s.used === 1 ? 'recipe' : 'recipes'}` }) : null));
+      s.used ? h('span', { class: 'opt-used', text: `Used in ${s.used} ${s.used === 1 ? 'recipe' : 'recipes'}` })
+        : s.added ? h('span', { class: 'opt-used', text: 'Added by hand' }) : null));
     if (typedNew) {
       items.push({ name: q });
       opts.push(h('li', { role: 'option', id: `${optionsEl.id}-${opts.length}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); commit(q); } },
@@ -658,11 +673,28 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
   return { renderTags, refresh: open };
 }
 
+// Ingredients typed in by hand join a shared list, so they stay in everyone's
+// suggestions even when no recipe uses them. A failed save never blocks the search
+const ADDED_MAX = 500;
+let addedWarned = false;
+function rememberIngredients(names) {
+  const fresh = [];
+  for (const n of names) if (isNewIngredient(n, state.recipes, [...state.added, ...fresh])) fresh.push(n);
+  const room = ADDED_MAX - state.added.length;
+  if (!fresh.length || room <= 0) return;
+  store.addIngredients(fresh.slice(0, room)).catch((e) => {
+    if (addedWarned) return;
+    addedWarned = true;
+    toast(e && e.code === 'permission-denied' ? 'Ingredients typed in cannot be saved for everyone yet: the database rules need publishing (see SETUP)' : 'Could not save that ingredient for everyone');
+  });
+}
+
 // ---------- Finder ----------
 const finder = tagInput({
   root: $('[data-combobox=find]'), input: $('#find-input'), listEl: $('#find-tags'), optionsEl: $('#find-options'),
-  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true,
+  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true,
 });
+function afterPick() { $('#find-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 
 // Paste a list: split on commas, semicolons and new lines, strip amounts and
 // prep words ('200g pasta' -> 'Pasta'), use the usual name for known
@@ -693,6 +725,7 @@ $('#bulk-add').addEventListener('click', () => {
   const fresh = terms.filter((t) => !have.has(t.toLowerCase()));
   const room = Math.max(0, LIMITS.tags - state.findTags.length);
   state.findTags = [...state.findTags, ...fresh.slice(0, room)];
+  rememberIngredients(fresh.slice(0, room));
   finder.renderTags();
   renderFind();
   const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
@@ -721,10 +754,20 @@ function renderFind() {
     return { r, hits, needs };
   }).filter((x) => x.hits.length)
     .sort((a, b) => b.hits.length - a.hits.length || a.needs.length - b.needs.length || (b.r.rating || 0) - (a.r.rating || 0));
-  $('#find-count').textContent = `${results.length} ${results.length === 1 ? 'recipe uses' : 'recipes use'} ${chosen.length === 1 ? 'it' : 'some of these'}`;
-  ul.replaceChildren(...(results.length ? results.map(({ r, hits, needs }) => card(r, h('span', {},
-    h('span', { class: 'match', text: chosen.length > 1 ? `Uses ${hits.length} of ${chosen.length}` : 'Uses it' }),
-    needs.length ? ` · also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '…' : ''}` : ''))) : [h('li', { class: 'empty' }, h('p', { text: 'No recipe uses that yet.' }))]));
+  // Two groups: recipes using everything chosen, then those using some of it
+  const all = results.filter((x) => x.hits.length === chosen.length);
+  const some = results.filter((x) => x.hits.length < chosen.length);
+  const uses = (n, what) => `${n} ${n === 1 ? 'recipe uses' : 'recipes use'} ${what}`;
+  const findCard = ({ r, hits, needs }) => card(r, h('span', {},
+    // The chosen ingredients this recipe uses, by name
+    h('span', { class: 'match', text: hits.join(', ') }),
+    needs.length ? ` · also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '…' : ''}` : ''));
+  $('#find-count').textContent = chosen.length === 1 ? uses(all.length, 'it')
+    : all.length ? uses(all.length, 'all of these') : 'No recipe uses all of these';
+  ul.replaceChildren(
+    ...all.map(findCard),
+    ...(some.length ? [h('li', { class: 'find-sub' }, h('p', { class: 'count', text: uses(some.length, 'some of these') })), ...some.map(findCard)] : []),
+    ...(results.length ? [] : [h('li', { class: 'empty' }, h('p', { text: 'No recipe uses that yet.' }))]));
   markCurrentCard();
 }
 

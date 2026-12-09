@@ -1,4 +1,4 @@
-// Firestore rules tests (79 cases). The emulator refuses a rules file outside its
+// Firestore rules tests (85 cases). The emulator refuses a rules file outside its
 // project folder and Node resolves packages from the test file's folder, so run
 // from a scratch folder that has firebase-tools@13, @firebase/rules-unit-testing
 // and firebase installed, with copies laid out as firestore.rules and tests/:
@@ -87,6 +87,9 @@ const cases = [
   ['approved can write inspiration', () => assertSucceeds(setDoc(doc(ann, 'meta/inspiration'), { items: ['Riverford'] }))],
   ['approved can write categories', () => assertSucceeds(setDoc(doc(ann, 'meta/categories'), { items: [{ name: 'Soups', colour: 'teal' }] }))],
   ['categories keep to items only', () => assertFails(setDoc(doc(ann, 'meta/categories'), { items: [], extra: 1 }))],
+  ['approved can write ingredients', () => assertSucceeds(setDoc(doc(ann, 'meta/ingredients'), { items: ['Gochujang mayo'] }))],
+  ['ingredients must be strings', () => assertFails(setDoc(doc(ann, 'meta/ingredients'), { items: [{ name: 'x' }] }))],
+  ['ingredients capped at 500', () => assertFails(setDoc(doc(ann, 'meta/ingredients'), { items: Array.from({ length: 501 }, (_, i) => `i${i}`) }))],
   ['other meta docs stay closed', () => assertFails(setDoc(doc(ann, 'meta/other'), { items: [] }))],
   ['cannot write other meta docs', () => assertFails(setDoc(doc(ann, 'meta/config'), { items: [] }))],
   ['unapproved cannot read meta', () => assertFails(getDoc(doc(eve, 'meta/inspiration')))],

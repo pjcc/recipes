@@ -97,15 +97,19 @@ export function allTags(recipes) {
   return [...m.values()];
 }
 
-export function suggest(query, recipes, exclude = [], max = 8) {
+// `added` is the shared list of ingredients people typed in by hand (meta/ingredients).
+// Order: ingredients the recipes use, then hand-added ones even when no recipe
+// uses them, then the common list
+export function suggest(query, recipes, exclude = [], max = 8, added = []) {
   const q = tokens(query).join(' ');
   const excluded = new Set(exclude.map((e) => canonKey(e)));
-  const cands = new Map(); // canonKey -> {name, also, own}
-  const add = (name, also, own) => {
+  const cands = new Map(); // canonKey -> {name, also, own, added}
+  const add = (name, also, own, hand = false) => {
     const k = canonKey(name);
     if (excluded.has(k)) return;
     const cur = cands.get(k);
-    if (!cur || (own && !cur.own)) cands.set(k, { name, also: also || (cur && cur.also) || '', own });
+    if (!cur || (own && !cur.own)) cands.set(k, { name, also: also || (cur && cur.also) || '', own, added: hand || !!(cur && cur.added) });
+    else if (hand) cur.added = true;
   };
   const hit = (name) => {
     if (!q) return 3;
@@ -115,6 +119,7 @@ export function suggest(query, recipes, exclude = [], max = 8) {
     return q.length >= 3 && n.includes(q) ? 1 : 0;
   };
   for (const t of allTags(recipes)) if (hit(t)) add(t, '', true);
+  for (const t of added) if (hit(t)) add(t, '', true, true);
   for (const t of COMMON_INGREDIENTS) if (hit(t)) add(t, '', false);
   if (q) {
     for (const g of SYNONYMS) {
@@ -125,9 +130,21 @@ export function suggest(query, recipes, exclude = [], max = 8) {
   const list = [...cands.values()].map((c) => ({ ...c, score: Math.max(hit(c.name), c.also ? 2 : 0) }));
   // Usage is the slow part: only count for plausible candidates
   list.sort((a, b) => b.score - a.score || a.name.length - b.name.length);
-  const top = list.slice(0, 40).map((c) => ({ ...c, used: usageCount(recipes, c.name) }));
-  top.sort((a, b) => (b.used > 0) - (a.used > 0) || b.score - a.score || b.used - a.used || a.name.localeCompare(b.name));
-  return top.slice(0, max).map(({ name, also, used }) => ({ name, also, used }));
+  // Hand-added ones always make the shortlist, so a long common list cannot crowd them out
+  const short = [...list.filter((c) => c.added), ...list.filter((c) => !c.added)].slice(0, 40);
+  const top = short.map((c) => ({ ...c, used: usageCount(recipes, c.name) }));
+  const tier = (c) => (c.used > 0 ? 2 : c.added ? 1 : 0);
+  top.sort((a, b) => tier(b) - tier(a) || b.score - a.score || b.used - a.used || a.name.localeCompare(b.name));
+  return top.slice(0, max).map(({ name, also, used, added: hand }) => ({ name, also, used, added: hand }));
+}
+
+// Worth keeping in the shared hand-added list: not a common ingredient (or a
+// regional name for one) and not already a tag on some recipe
+const COMMON_KEYS = new Set(COMMON_INGREDIENTS.map((t) => canonKey(t)));
+export function isNewIngredient(name, recipes, added = []) {
+  const k = canonKey(name);
+  if (!k || COMMON_KEYS.has(k) || groupOf(name) >= 0) return false;
+  return !allTags(recipes).some((t) => canonKey(t) === k) && !added.some((t) => canonKey(t) === k);
 }
 
 // Household names win over the canonical UK name, so 'Quorn chicken' and
