@@ -1,4 +1,4 @@
-// Firestore rules tests (90 cases). The emulator refuses a rules file outside its
+// Firestore rules tests (102 cases). The emulator refuses a rules file outside its
 // project folder and Node resolves packages from the test file's folder, so run
 // from a scratch folder that has firebase-tools@13, @firebase/rules-unit-testing
 // and firebase installed, with copies laid out as firestore.rules and tests/:
@@ -35,6 +35,7 @@ const admin = as('admin@example.com');
 const adminUnverified = as('admin@example.com', false);
 const blk = as('blk@example.com');
 const ts = serverTimestamp;
+const tip = (by, extra = {}) => ({ text: 'Add a soup tag', page: 'List (#/list)', by, name: 'Ann', createdAt: ts(), ...extra });
 const person = (extra = {}) => ({ name: 'New', addedBy: 'admin@example.com', addedAt: ts(), ...extra });
 const ask = (extra = {}) => ({ name: 'Eve', status: 'pending', createdAt: ts(), ...extra });
 
@@ -141,6 +142,18 @@ const cases = [
   ['non-admin cannot unblock', () => assertFails(deleteDoc(doc(ann, 'requests/blk@example.com')))],
   ['admin can unblock', () => assertSucceeds(deleteDoc(doc(admin, 'requests/blk@example.com')))],
   ['unblocked person can ask again', () => assertSucceeds(setDoc(doc(blk, 'requests/blk@example.com'), ask({ name: '' })))],
+  ['approved can suggest', () => assertSucceeds(setDoc(doc(ann, 'suggestions/s1'), tip('ann@example.com')))],
+  ['suggestion must be in own name', () => assertFails(setDoc(doc(ann, 'suggestions/s2'), tip('bob@example.com')))],
+  ['suggestion cannot be empty', () => assertFails(setDoc(doc(ann, 'suggestions/s3'), tip('ann@example.com', { text: '' })))],
+  ['suggestion capped at 2000', () => assertFails(setDoc(doc(ann, 'suggestions/s4'), tip('ann@example.com', { text: 'x'.repeat(2001) })))],
+  ['suggestion keeps to its fields', () => assertFails(setDoc(doc(ann, 'suggestions/s5'), tip('ann@example.com', { admin: true })))],
+  ['suggestion needs server time', () => assertFails(setDoc(doc(ann, 'suggestions/s6'), tip('ann@example.com', { createdAt: new Date(0) })))],
+  ['unapproved cannot suggest', () => assertFails(setDoc(doc(eve, 'suggestions/s7'), tip('eve@example.com')))],
+  ['non-admin cannot read suggestions', () => assertFails(getDocs(collection(ann, 'suggestions')))],
+  ['admin can read suggestions', () => assertSucceeds(getDocs(collection(admin, 'suggestions')))],
+  ['nobody edits a suggestion', () => assertFails(updateDoc(doc(admin, 'suggestions/s1'), { text: 'changed' }))],
+  ['non-admin cannot clear a suggestion', () => assertFails(deleteDoc(doc(ann, 'suggestions/s1')))],
+  ['admin can clear a suggestion', () => assertSucceeds(deleteDoc(doc(admin, 'suggestions/s1')))],
 ];
 
 let failed = 0;

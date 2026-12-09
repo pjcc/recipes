@@ -129,11 +129,20 @@ async function firebaseStore() {
     },
     // ---- admin (the rules refuse all of these for anyone else)
     watchPeople(cb) {
-      const people = { allowed: [], requests: [] };
+      const people = { allowed: [], requests: [], suggestions: [] };
       const map = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       F.onSnapshot(F.collection(db, 'allowed'), (snap) => { people.allowed = map(snap); cb(people); }, () => {});
       F.onSnapshot(F.collection(db, 'requests'), (snap) => { people.requests = map(snap); cb(people); }, () => {});
+      // Suggestions: newest first. Until the rules allow it this errors quietly
+      F.onSnapshot(F.collection(db, 'suggestions'), (snap) => {
+        people.suggestions = map(snap).sort((a, b) => ((b.createdAt && b.createdAt.toMillis && b.createdAt.toMillis()) || 0) - ((a.createdAt && a.createdAt.toMillis && a.createdAt.toMillis()) || 0));
+        cb(people);
+      }, () => {});
     },
+    suggest(text, page) {
+      return F.addDoc(F.collection(db, 'suggestions'), { text, page, by: state.user.email.toLowerCase(), name: String(state.user.displayName || '').slice(0, 80), createdAt: F.serverTimestamp() });
+    },
+    resolveSuggestion(id) { return F.deleteDoc(F.doc(db, 'suggestions', id)); },
     _allow(b, email, name) {
       b.set(F.doc(db, 'allowed', email), { name: String(name || '').slice(0, 80), addedBy: state.user.email.toLowerCase(), addedAt: F.serverTimestamp() });
     },
@@ -216,8 +225,10 @@ function demoStore() {
     async access() { return { approved: true, admin: true }; },
     async sendLink() {}, async sendInvite() {}, linkPending() { return false; }, async finishLink() {},
     async myRequest() { return null; }, async requestAccess() {},
-    watchPeople(cb) { cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [] }); },
+    watchPeople(cb) { this._people = cb; cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [], suggestions: [] }); },
     async addPerson() {}, async updatePerson() {}, async block() {}, async removePerson() {}, async unblock() {},
+    async suggest(text, page) { state.people.suggestions = [{ id: String(Date.now()), text, page, by: 'demo@localhost', name: 'Demo', createdAt: Date.now() }, ...state.people.suggestions]; onPeople(state.people); },
+    async resolveSuggestion(id) { state.people.suggestions = state.people.suggestions.filter((s) => s.id !== id); onPeople(state.people); },
     async subscribe(cb) {
       listener = cb;
       if (!data) {
@@ -315,13 +326,64 @@ async function showDenied(email) {
     : 'has asked for access. You can sign in once Piers approves it.';
 }
 
+// The badge counts access requests and suggestions: both wait on an admin
 function onPeople(people) {
   state.people = people;
-  const pending = people.requests.filter((r) => r.status === 'pending').length;
+  const pending = people.requests.filter((r) => r.status === 'pending').length + (people.suggestions || []).length;
   $('#admin-badge').hidden = !pending;
   $('#admin-badge').textContent = String(pending);
   if (pending) $('#menu-btn').dataset.pending = ''; else delete $('#menu-btn').dataset.pending;
-  if (state.route.name === 'admin') renderPeople();
+  if (state.route.name === 'admin') { renderPeople(); renderSuggestions(); }
+}
+
+// ---------- Suggest a change ----------
+// No email (the free plan sends 5 a day, all told): suggestions are saved, and
+// admins see them on the Admin page with the badge on their avatar
+function suggestPage() {
+  const r = state.route;
+  const rec = (r.name === 'detail' || r.name === 'form') && r.id ? state.byId.get(r.id) : null;
+  const where = rec ? rec.name : { find: 'Recipes', list: 'List', admin: 'Admin', form: 'Add a recipe' }[r.name] || 'Recipes';
+  return { where, hash: location.hash || '#/' };
+}
+$('#suggest-btn').addEventListener('click', () => {
+  const p = suggestPage();
+  $('#suggest-error').textContent = '';
+  $('#suggest-page').textContent = `Sent with the page you are on: ${p.where}. Only admins see suggestions.`;
+  $('#suggest-dlg').showModal();
+});
+$('#suggest-cancel').addEventListener('click', () => $('#suggest-dlg').close());
+$('#suggest-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('#suggest-text').value.trim().slice(0, 2000);
+  if (!text) { $('#suggest-error').textContent = 'Write what should change first.'; return; }
+  const btn = e.currentTarget.querySelector('[type=submit]'); btn.disabled = true;
+  const p = suggestPage();
+  try {
+    await store.suggest(text, `${p.where} (${p.hash})`.slice(0, 200));
+    $('#suggest-text').value = '';
+    $('#suggest-dlg').close();
+    toast('Thanks, sent');
+  } catch (x) {
+    $('#suggest-error').textContent = x && x.code === 'permission-denied' ? 'Could not send yet: the database rules need publishing (see SETUP).' : `Could not send (${(x && x.code) || 'check your connection'}).`;
+  } finally { btn.disabled = false; }
+});
+
+function renderSuggestions() {
+  const box = $('#ap-suggest');
+  if (!box) return;
+  const list = state.people.suggestions || [];
+  $('#ap-suggest-s').hidden = !list.length;
+  $('#ap-suggest-h').textContent = `Suggestions (${list.length})`;
+  box.replaceChildren(...list.map((s) => {
+    const m = /\((#[^)]*)\)$/.exec(s.page || '');
+    const where = (s.page || '').replace(/\s*\(#[^)]*\)$/, '');
+    return h('li', { class: 'person suggestion' },
+      h('div', { class: 'person-who' },
+        h('p', { class: 'suggestion-text', text: s.text }),
+        h('div', { class: 'person-meta' }, [s.name, s.by].filter(Boolean).join(' \u00b7 '), s.createdAt ? ` \u00b7 ${when(s.createdAt)}` : '',
+          where ? ' \u00b7 ' : '', where && m ? h('a', { href: m[1], text: where }) : where)),
+      h('div', { class: 'person-actions' }, armedButton('Done', () => store.resolveSuggestion(s.id))));
+  }));
 }
 
 function onRecipes(list) {
@@ -1375,6 +1437,10 @@ function renderAdmin() {
   // No back arrow: the header's tabs and title already leave the page
   $('#admin-view').replaceChildren(h('div', { class: 'admin' },
     h('h1', { text: 'Admin' }),
+    h('section', { class: 'admin-section', id: 'ap-suggest-s', hidden: true },
+      h('h2', { id: 'ap-suggest-h' }),
+      h('p', { class: 'hint', text: 'From the Suggest a change button. Done clears one for everyone.' }),
+      h('ul', { class: 'people', id: 'ap-suggest' })),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'People' }),
       h('div', { class: 'admin-group waiting', id: 'ap-pending-s', hidden: true }, sub('', 'ap-pending-h'), h('ul', { class: 'people', id: 'ap-pending' })),
@@ -1411,6 +1477,7 @@ function renderAdmin() {
       h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check the recipe fetcher', onclick: () => checkFetcher(checkOut) }), checkOut),
       h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019 and Fill in missing: 20 pages a minute each.' }))));
   renderPeople();
+  renderSuggestions();
   renderAdminStats();
   renderFill();
 }

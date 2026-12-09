@@ -126,6 +126,20 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Suggest a change: anyone approved sends one, in their own name; only admins
+    // read and clear them (no email: the app shows admins a badge instead)
+    match /suggestions/{id} {
+      allow create: if approved()
+        && request.resource.data.keys().hasOnly(['text', 'page', 'by', 'name', 'createdAt'])
+        && str(request.resource.data.text, 2000) && request.resource.data.text.size() > 0
+        && str(request.resource.data.get('page', ''), 200)
+        && str(request.resource.data.get('name', ''), 80)
+        && request.resource.data.by == email()
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
     match /recipes/{id} {
       allow read: if approved();
       allow create: if approved() && id.size() <= 80 && validRecipe(request.resource.data)
