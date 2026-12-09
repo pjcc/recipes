@@ -51,7 +51,7 @@ const state = {
   units: localStorage.getItem('units') || 'as',
   findTags: [],
   route: { name: 'list' },
-  pane1: 'list',
+  pane1: 'find',
   admin: false,
   people: { allowed: [], requests: [] },
 };
@@ -331,9 +331,10 @@ function parseHash() {
   if (p[0] === 'r' && p[1]) return { name: 'detail', id: decode(p[1]) };
   if (p[0] === 'edit' && p[1]) return { name: 'form', id: decode(p[1]) };
   if (p[0] === 'add') return { name: 'form' };
-  if (p[0] === 'find') return { name: 'find' };
+  if (p[0] === 'list') return { name: 'list' };
   if (p[0] === 'admin') return { name: 'admin' };
-  return { name: 'list' };
+  // Home is the finder, shown as 'Recipes'; '#/find' is its old address
+  return { name: 'find' };
 }
 
 let lastHash = '';
@@ -367,7 +368,7 @@ function route() {
 addEventListener('hashchange', route);
 
 function goBack() {
-  if (history.length > 1 && lastHash) history.back(); else location.hash = state.pane1 === 'find' ? '#/find' : '#/';
+  if (history.length > 1 && lastHash) history.back(); else location.hash = state.pane1 === 'list' ? '#/list' : '#/';
 }
 
 // ---------- List view ----------
@@ -1043,7 +1044,7 @@ function confirmDelete(r) {
     const { id, createdAt, updatedAt, updatedBy, ...data } = r;
     try {
       await store.remove(id);
-      location.hash = state.pane1 === 'find' ? '#/find' : '#/';
+      location.hash = state.pane1 === 'list' ? '#/list' : '#/';
       toast(`Deleted "${r.name}"`, { label: 'Undo', run: () => store.create(id, cleanRecipe(data)).then(() => toast('Restored')).catch(saveFailed) });
     } catch (e) { saveFailed(e); }
   }, { once: true });
