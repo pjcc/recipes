@@ -225,6 +225,8 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip-icon { padding-inline: .6rem; color: var(--muted); }
 .chip-icon svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
 .chip-icon:hover { color: var(--ink); }
+/* Finder's common ingredients wrap on touch too, so all of them show */
+#find-quick { flex-wrap: wrap; overflow: visible; }
 #status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
 #tag-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
 .tag-form { display: grid; gap: .9rem; }

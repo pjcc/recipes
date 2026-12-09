@@ -229,3 +229,9 @@ New prompts are added at the end as they come in.
 ### 17:45 UTC
 
 > show manually added ingredients below the used ones, even if they are currently unused. shared list for all users
+
+### 17:53 UTC
+
+> pasted. on mobile, what can i make page, the ingred list only shows a couple as it scrolls off to the right. make them wrap and show like on desktop
+>
+> on that page, make selecting/adding one select it and close the dropdown so results are immediately visible

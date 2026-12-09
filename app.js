@@ -595,7 +595,7 @@ $('#sort').value = state.sort;
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; localStorage.setItem('sort', state.sort); renderList(); });
 
 // ---------- Ingredient combobox (shared by finder and form) ----------
-function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true }) {
+function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false }) {
   let active = -1, items = [];
   const close = () => { optionsEl.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
   const commit = (name) => {
@@ -605,7 +605,11 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
     if (!cur.some((t) => t.toLowerCase() === name.toLowerCase()) && cur.length < LIMITS.tags) { set([...cur, name]); rememberIngredients([name]); }
     input.value = '';
     renderTags();
-    open();
+    if (!closeOnPick) { open(); return; }
+    // Finder: close the list so the results show at once. On touch, drop the
+    // keyboard too and bring the results into view
+    close();
+    if (matchMedia('(pointer: coarse)').matches) { input.blur(); afterPick(); }
   };
   const renderTags = () => {
     listEl.replaceChildren(...get().map((t) => h('li', { class: 'tag-chip' }, t,
@@ -684,8 +688,9 @@ function rememberIngredients(names) {
 // ---------- Finder ----------
 const finder = tagInput({
   root: $('[data-combobox=find]'), input: $('#find-input'), listEl: $('#find-tags'), optionsEl: $('#find-options'),
-  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true,
+  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true,
 });
+function afterPick() { $('#find-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 
 // Paste a list: split on commas, semicolons and new lines, strip amounts and
 // prep words ('200g pasta' -> 'Pasta'), use the usual name for known
