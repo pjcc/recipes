@@ -1,7 +1,7 @@
 // Quick checks for lib.js against the real seed. Usage: node tools/test-lib.mjs [data/seed.json]
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji, mainIngredients, mainWeight } from '../lib.js';
+import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji, mainIngredients, mainWeight, isNewIngredient } from '../lib.js';
 import { tidyLine, tidyServings, guessTag, parseRecipes } from '../worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from '../worker/src/photo.js';
 import { scaleText, baseServings } from '../units.js';
@@ -35,6 +35,21 @@ console.log('suggest garl  ->', suggest('garl', R).map((s) => `${s.name} [${s.us
 console.log('top tags      ->', topTags(R, 10).map((t) => `${t.name} ${t.used}`).join(', '));
 console.log('usage feta', usageCount(R, 'Feta'), '| search "zucchini":', searchRecipes(R, 'zucchini').map((r) => r.name).join(', '));
 console.log('search "pasta":', searchRecipes(R, 'pasta').length, 'recipes');
+
+// Hand-added ingredients: below used ones, above the common list, even when unused
+const added = ['Gochujang mayo', 'Feta'];
+const sg = suggest('', R, [], 200, added);
+const iHand = sg.findIndex((s) => s.name === 'Gochujang mayo');
+assert.ok(iHand > 0 && sg[iHand].added && !sg[iHand].used, 'hand-added shows, unused');
+assert.ok(sg.slice(0, iHand).every((s) => s.used > 0), 'used ones come first');
+assert.ok(sg.slice(iHand + 1).every((s) => !s.added), 'common list comes after');
+const sq = suggest('goch', R, [], 8, added).map((s) => s.name);
+assert.ok(sq.indexOf('Gochujang') < sq.indexOf('Gochujang mayo') && sq.indexOf('Gochujang') >= 0, `used before hand-added: ${sq}`);
+assert.ok(isNewIngredient('Gochujang mayo', R, []));
+assert.ok(!isNewIngredient('gochujang mayo', R, added), 'already saved');
+assert.ok(!isNewIngredient('Feta', R, []), 'already a recipe tag');
+assert.ok(!isNewIngredient('Allspice', R, []), 'common ingredient');
+assert.ok(!isNewIngredient('zucchini', R, []), 'regional name');
 
 // Main ingredients: the head noun decides, the recipe name lifts a tag to the top
 assert.ok(mainWeight('Chilli bean sauce') < mainWeight('Chillies'));

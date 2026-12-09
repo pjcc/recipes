@@ -225,3 +225,7 @@ New prompts are added at the end as they come in.
 > remove subheaders Go-to places for ideas and Other websites your recipes link to. just have sources be one list sorted by most used
 >
 > then push merge
+
+### 17:45 UTC
+
+> show manually added ingredients below the used ones, even if they are currently unused. shared list for all users
