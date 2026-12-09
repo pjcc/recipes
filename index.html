@@ -103,16 +103,18 @@
                   <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
                   <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
                 </div>
-                <!-- An icon button: the real select sits invisibly over it, so it opens the usual list -->
-                <label class="sort" title="Sort"><span class="visually-hidden">Sort</span>
-                  <svg class="sort-icon" aria-hidden="true"><use href="icons/sprite.svg#sort"/></svg>
-                  <select id="sort">
-                    <option value="az">A to Z</option>
-                    <option value="added">Added</option>
-                    <option value="recent">Changed</option>
-                    <option value="rating">Rated</option>
-                  </select>
-                </label>
+                <!-- An icon button with its own menu, styled like the ingredient suggestions -->
+                <div class="sort" id="sort-wrap">
+                  <button type="button" class="sort-btn" id="sort-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="sort-menu" title="Sort: A to Z">
+                    <span class="visually-hidden">Sort</span><svg class="sort-icon" aria-hidden="true"><use href="icons/sprite.svg#sort"/></svg>
+                  </button>
+                  <ul class="options sort-menu" id="sort-menu" role="menu" aria-label="Sort" hidden>
+                    <li role="menuitemradio" data-value="az" tabindex="-1">A to Z</li>
+                    <li role="menuitemradio" data-value="added" tabindex="-1">Added</li>
+                    <li role="menuitemradio" data-value="recent" tabindex="-1">Changed</li>
+                    <li role="menuitemradio" data-value="rating" tabindex="-1">Rated</li>
+                  </ul>
+                </div>
               </div>
             </div>
           </div>

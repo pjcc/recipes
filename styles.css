@@ -262,14 +262,19 @@ body[data-pane2=admin] .view-admin { display: block; }
 #status-chips { flex: 0 1 auto; flex-wrap: nowrap; overflow: visible; }
 /* Status chips with Sort at the end of the same line */
 .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: -.35rem; }
-.status-row .sort { position: relative; flex: none; margin-inline-start: auto; display: grid; place-items: center; inline-size: 40px; block-size: 36px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); cursor: pointer; }
-@media (pointer: coarse) { .status-row .sort { block-size: 40px; inline-size: 44px; } }
-.status-row .sort:hover, .status-row .sort[data-on] { color: var(--ink); }
-.status-row .sort:has(select:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
-.sort-icon { inline-size: 18px; block-size: 18px; fill: currentColor; pointer-events: none; }
-.status-row .sort select { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-block-size: 0; padding: 0; opacity: 0; cursor: pointer; }
+.status-row .sort { position: relative; flex: none; margin-inline-start: auto; }
 .status-row .sort[hidden] { display: none; }
+.sort-btn { display: grid; place-items: center; inline-size: 40px; block-size: 36px; min-block-size: 36px; padding: 0;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); cursor: pointer; }
+@media (pointer: coarse) { .sort-btn { block-size: 40px; inline-size: 44px; } }
+.sort-btn:hover, .sort-btn[data-on], .sort-btn[aria-expanded=true] { color: var(--ink); }
+.sort-icon { inline-size: 18px; block-size: 18px; fill: currentColor; pointer-events: none; }
+/* Uses the suggestions' .options look; opens down from the icon's right edge */
+.sort .sort-menu { inset-inline: auto 0; min-inline-size: 10rem; } /* beats .options, later in the file */
+.sort-menu li { align-items: center; }
+.sort-menu li:focus { outline: none; background: var(--card-2); }
+.sort-menu li[aria-checked=true] { font-weight: 650; }
+.sort-menu li[aria-checked=true]::after { content: '\2713'; color: var(--basil); }
 #tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
 /* Room between the rows and the scrollbar */
 .ing-scroll { max-block-size: 60vh; overflow-y: auto; margin-block-end: 1rem; padding-inline-end: .9rem; scrollbar-gutter: stable; }
@@ -309,7 +314,6 @@ body[data-pane2=admin] .view-admin { display: block; }
 .tag-row-btn svg { inline-size: 16px; block-size: 16px; fill: var(--muted); flex: none; }
 .dialog-buttons .btn svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
 .chip[aria-pressed=true] .n { color: inherit; opacity: .75; }
-.sort select { inline-size: auto; min-block-size: 36px; padding-block: .25rem; padding-inline: .9rem 2.4rem; border-radius: 999px; font-size: .875rem; }
 .count { margin: .25rem 1rem .5rem; color: var(--muted); font-size: .85rem; }
 .count-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; padding-inline: 1rem; margin-block: .25rem .5rem; }
 /* The count sits centred; Filter (phones only) at the right */

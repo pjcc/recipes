@@ -694,11 +694,12 @@ function renderList() {
   const list = filteredList();
   const chosen = state.findTags;
   const ul = $('#list');
-  $('#sort').closest('.sort').hidden = chosen.length > 0; // ranked by matches instead
+  $('#sort-wrap').hidden = chosen.length > 0; // ranked by matches instead
   // The icon says which order is on in its tooltip, and darkens when it is not A to Z
-  const sortLabel = $('#sort').closest('.sort');
-  sortLabel.title = `Sort: ${$('#sort').selectedOptions[0].textContent}`;
-  sortLabel.toggleAttribute('data-on', state.sort !== 'az');
+  const sortItem = $(`#sort-menu [data-value="${state.sort}"]`) || $('#sort-menu li');
+  $('#sort-btn').title = `Sort: ${sortItem.textContent}`;
+  $('#sort-btn').toggleAttribute('data-on', state.sort !== 'az');
+  for (const li of $('#sort-menu').children) li.setAttribute('aria-checked', String(li === sortItem));
   $('#find-input').placeholder = chosen.length ? 'Add another' : 'Search, or add what you have';
   $('#find-clear').hidden = !chosen.length;
   // Status chips show counts, like the tags
@@ -766,8 +767,27 @@ $('#status-chips').addEventListener('click', (e) => {
   for (const c of e.currentTarget.children) c.setAttribute('aria-pressed', String(state.status === c.dataset.status));
   renderList();
 });
-$('#sort').value = state.sort;
-$('#sort').addEventListener('change', (e) => { state.sort = e.target.value; localStorage.setItem('sort', state.sort); renderList(); });
+// Sort menu: opens under the icon; arrows move, Enter or a tap picks, Escape or a click away closes
+const sortMenu = $('#sort-menu'), sortBtn = $('#sort-btn');
+function sortOpen(open) {
+  sortMenu.hidden = !open;
+  sortBtn.setAttribute('aria-expanded', String(open));
+  if (open) ($('#sort-menu [aria-checked=true]') || sortMenu.firstElementChild).focus();
+}
+function sortPick(value) {
+  state.sort = value; localStorage.setItem('sort', value);
+  sortOpen(false); sortBtn.focus();
+  renderList();
+}
+sortBtn.addEventListener('click', () => sortOpen(sortMenu.hidden));
+sortMenu.addEventListener('click', (e) => { const li = e.target.closest('[data-value]'); if (li) sortPick(li.dataset.value); });
+sortMenu.addEventListener('keydown', (e) => {
+  const items = [...sortMenu.children], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (i >= 0) sortPick(items[i].dataset.value); }
+  else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); sortOpen(false); if (e.key === 'Escape') sortBtn.focus(); }
+});
+document.addEventListener('pointerdown', (e) => { if (!sortMenu.hidden && !e.target.closest('#sort-wrap')) sortOpen(false); });
 
 // ---------- Ingredient combobox (shared by finder and form) ----------
 // browse: what to list when the box is focused but empty. preferText: words
