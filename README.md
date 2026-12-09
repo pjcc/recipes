@@ -15,7 +15,7 @@ The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works of
 - **Tick off** ingredients and method steps as you go (not saved)
 - Ingredient checklist while cooking, and a 'keep screen on' button
 
-Sign-in is Google or an emailed sign-in link (for non-Google addresses), limited to approved emails. People without access can ask for it from the sign-in screen. Anyone signed in can press **Suggest a change** in the header; suggestions are saved for admins (no email), who see a badge on their avatar and clear them from the Admin page. Admins manage who gets in from the **Admin** page in the account menu, which also shows recipe stats, a recipe fetcher check and links to the consoles. Setup: [SETUP.md](SETUP.md).
+Sign-in is Google or an emailed sign-in link (for non-Google addresses), limited to approved emails. People without access can ask for it from the sign-in screen. Anyone signed in can press **Suggest** in the header; suggestions are saved for admins (no email), who see a badge on their avatar and clear them from the Admin page. Admins manage who gets in from the **Admin** page in the account menu, which also shows recipe stats, a recipe fetcher check and links to the consoles. Setup: [SETUP.md](SETUP.md).
 
 ## How it fits together
 

@@ -346,9 +346,7 @@ function suggestPage() {
   return { where, hash: location.hash || '#/' };
 }
 $('#suggest-btn').addEventListener('click', () => {
-  const p = suggestPage();
   $('#suggest-error').textContent = '';
-  $('#suggest-page').textContent = `Sent with the page you are on: ${p.where}. Only admins see suggestions.`;
   $('#suggest-dlg').showModal();
 });
 $('#suggest-cancel').addEventListener('click', () => $('#suggest-dlg').close());
@@ -1439,7 +1437,7 @@ function renderAdmin() {
     h('h1', { text: 'Admin' }),
     h('section', { class: 'admin-section', id: 'ap-suggest-s', hidden: true },
       h('h2', { id: 'ap-suggest-h' }),
-      h('p', { class: 'hint', text: 'From the Suggest a change button. Done clears one for everyone.' }),
+      h('p', { class: 'hint', text: 'From the Suggest button in the header. Done clears one for everyone.' }),
       h('ul', { class: 'people', id: 'ap-suggest' })),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'People' }),

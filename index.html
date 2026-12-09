@@ -75,7 +75,7 @@
         <a href="#/list" data-tab="list"><svg aria-hidden="true"><use href="icons/sprite.svg#list"/></svg><span>List</span></a>
         <a href="#/add" data-tab="add"><svg aria-hidden="true"><use href="icons/sprite.svg#plus"/></svg><span>Add</span></a>
       </nav>
-      <button type="button" class="suggest-btn" id="suggest-btn" aria-haspopup="dialog"><svg aria-hidden="true"><use href="icons/sprite.svg#message"/></svg><span>Suggest a change</span></button>
+      <button type="button" class="suggest-btn" id="suggest-btn" aria-haspopup="dialog"><svg aria-hidden="true"><use href="icons/sprite.svg#message"/></svg><span>Suggest</span></button>
       <button type="button" class="avatar" id="menu-btn" aria-label="Account and settings" aria-haspopup="dialog"></button>
     </header>
 
@@ -172,10 +172,7 @@
   <dialog id="suggest-dlg" aria-labelledby="suggest-title" closedby="any">
     <form id="suggest-form" class="tag-form" novalidate>
       <h1 class="dialog-title" id="suggest-title">Suggest a change</h1>
-      <label class="field"><span class="label">What should change?</span>
-        <textarea id="suggest-text" rows="5" maxlength="2000" required placeholder="Something to fix, add or work differently"></textarea>
-      </label>
-      <p class="hint" id="suggest-page"></p>
+      <textarea id="suggest-text" rows="5" maxlength="2000" required aria-label="Your suggestion" placeholder="Something to fix, add or work differently"></textarea>
       <p class="gate-error" id="suggest-error" role="alert"></p>
       <div class="dialog-buttons">
         <button type="submit" class="btn btn-primary">Send</button>
