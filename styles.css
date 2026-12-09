@@ -263,6 +263,10 @@ body[data-pane2=admin] .view-admin { display: block; }
 [data-cat='Pesto'] { --tab: var(--cat-pesto); }
 
 .cards { list-style: none; margin: 0; padding: 0 1rem 1rem; display: grid; gap: .6rem; }
+/* 'N recipes use some of these' between the finder's two groups */
+.find-sub { margin-block-start: .6rem; }
+.find-sub .count { margin: 0; }
+.find-sub:first-child { margin-block-start: 0; }
 .card {
   position: relative; display: grid; grid-template-columns: 56px 1fr; gap: .8rem; align-items: center;
   padding: .7rem .8rem .7rem 1rem; border-radius: var(--radius-card);

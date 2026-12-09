@@ -241,3 +241,9 @@ New prompts are added at the end as they come in.
 > change 'Add what you have. Recipes using the most of it come first.' to 'Add what you have.'
 >
 > change 'Uses it' to just show the selected ingreds
+
+### 17:59 UTC
+
+> clicking X on an ingredient opens the dropdown, don't do that
+>
+> have eg. '7 recipes use it' first, then below have a section eg. '8 recipes use some of these'

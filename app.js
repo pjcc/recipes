@@ -613,7 +613,11 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
   };
   const renderTags = () => {
     listEl.replaceChildren(...get().map((t) => h('li', { class: 'tag-chip' }, t,
-      h('button', { type: 'button', 'aria-label': `Remove ${t}`, text: '×', onclick: () => { set(get().filter((x) => x !== t)); renderTags(); input.focus(); } }))));
+      h('button', { type: 'button', 'aria-label': `Remove ${t}`, text: '×', onclick: () => {
+        set(get().filter((x) => x !== t)); renderTags();
+        // Finder: focusing the box would open the suggestions over the results
+        if (!closeOnPick) input.focus();
+      } }))));
   };
   const highlight = () => {
     [...optionsEl.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
@@ -750,11 +754,20 @@ function renderFind() {
     return { r, hits, needs };
   }).filter((x) => x.hits.length)
     .sort((a, b) => b.hits.length - a.hits.length || a.needs.length - b.needs.length || (b.r.rating || 0) - (a.r.rating || 0));
-  $('#find-count').textContent = `${results.length} ${results.length === 1 ? 'recipe uses' : 'recipes use'} ${chosen.length === 1 ? 'it' : 'some of these'}`;
-  ul.replaceChildren(...(results.length ? results.map(({ r, hits, needs }) => card(r, h('span', {},
+  // Two groups: recipes using everything chosen, then those using some of it
+  const all = results.filter((x) => x.hits.length === chosen.length);
+  const some = results.filter((x) => x.hits.length < chosen.length);
+  const uses = (n, what) => `${n} ${n === 1 ? 'recipe uses' : 'recipes use'} ${what}`;
+  const findCard = ({ r, hits, needs }) => card(r, h('span', {},
     // The chosen ingredients this recipe uses, by name
     h('span', { class: 'match', text: hits.join(', ') }),
-    needs.length ? ` · also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '…' : ''}` : ''))) : [h('li', { class: 'empty' }, h('p', { text: 'No recipe uses that yet.' }))]));
+    needs.length ? ` · also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '…' : ''}` : ''));
+  $('#find-count').textContent = chosen.length === 1 ? uses(all.length, 'it')
+    : all.length ? uses(all.length, 'all of these') : 'No recipe uses all of these';
+  ul.replaceChildren(
+    ...all.map(findCard),
+    ...(some.length ? [h('li', { class: 'find-sub' }, h('p', { class: 'count', text: uses(some.length, 'some of these') })), ...some.map(findCard)] : []),
+    ...(results.length ? [] : [h('li', { class: 'empty' }, h('p', { text: 'No recipe uses that yet.' }))]));
   markCurrentCard();
 }
 
