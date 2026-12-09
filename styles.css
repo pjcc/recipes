@@ -201,8 +201,7 @@ body[data-state=app] .shell { display: block; }
 
 /* Views inside panes */
 .view { display: none; }
-body[data-pane1=list] .view-list,
-body[data-pane1=find] .view-find,
+.view-list,
 body[data-pane2=none] .view-empty,
 body[data-pane2=detail] .view-detail,
 body[data-pane2=form] .view-form,
@@ -210,14 +209,39 @@ body[data-pane2=admin] .view-admin { display: block; }
 .view-empty { display: none; }
 @media (width >= 60rem) { body[data-pane2=none] .view-empty { display: grid; place-items: center; block-size: 100%; } }
 .empty-note { color: var(--muted); font-family: var(--serif); font-size: 1.25rem; }
+.empty-pane { display: grid; justify-items: center; gap: .5rem; }
+.chef-quote { margin: 0; padding: 2rem 2rem 1rem; max-inline-size: 34rem; text-align: center; }
+.random-btn svg { inline-size: 18px; block-size: 18px; fill: currentColor; }
+.chef-quote blockquote { margin: 0; font: 1.45rem/1.4 var(--serif); color: var(--ink); text-wrap: balance; }
+.chef-quote figcaption { margin-block-start: .9rem; color: var(--muted); font-size: .95rem; }
 
 /* ---------- List toolbar ---------- */
 .toolbar { padding: 1rem 1rem .25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-.pane-title { font: 1.5rem/1.2 var(--serif); }
 .hint { margin: 0; color: var(--muted); font-size: .9rem; }
-.search { position: relative; display: block; }
-.search svg { position: absolute; inset-inline-start: .75rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 20px; block-size: 20px; color: var(--muted); pointer-events: none; }
-.search input { padding-inline-start: 2.5rem; border-radius: 999px; min-block-size: 44px; }
+/* The one search field: chips and text share it, with a search icon in front */
+.find-box { min-block-size: 46px; padding-inline-start: .7rem; }
+.tag-input.find-box input { min-inline-size: 5rem; } /* beats .tag-input input, later in the file */
+.find-icon { inline-size: 20px; block-size: 20px; fill: var(--muted); flex: none; }
+.find-box .options { max-block-size: min(22rem, 50vh); }
+/* Filters: always shown on wide screens, behind the Filter button on phones */
+.filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.filter-toggle { min-block-size: 36px; }
+@media (width < 60rem) { .filters:not(.open) { display: none; } }
+@media (width >= 60rem) { .count-row .filter-toggle { display: none; } } /* beats .chip's display, which comes later */
+/* The field with the Edit ingredients button beside it */
+.find-row { display: flex; gap: .5rem; align-items: center; }
+.find-row .find-box { flex: 1; min-inline-size: 0; }
+/* The three icon buttons (ingredients pencil, tags pencil, Sort): one size, round */
+.find-row .find-edit, #cat-chips .cat-edit, .sort .sort-btn { flex: none; inline-size: 40px; block-size: 40px; min-block-size: 40px; padding: 0; justify-content: center; border-radius: 50%; }
+.find-row .find-edit svg, #cat-chips .cat-edit svg, .sort .sort-btn svg { inline-size: 18px; block-size: 18px; }
+/* Round ends like the chips; a fixed radius keeps it tidy when chips wrap to two lines */
+.tag-input.find-box { border-radius: 23px; }
+/* Pinned to the field's right edge, so it never wraps under the chips */
+.find-box:has(.find-clear:not([hidden])) { padding-inline-end: 2.9rem; }
+.find-clear { position: absolute; inset-inline-end: .35rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 36px; block-size: 36px; min-block-size: 36px; min-inline-size: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.find-clear:hover { color: var(--ink); background: var(--card-2); }
+.find-clear[hidden] { display: none; }
+.bulk-links[hidden] { display: none; }
 
 .chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding-block: 2px; min-inline-size: 0; }
 @media (hover: hover) and (pointer: fine) { .chips { flex-wrap: wrap; overflow: visible; } }
@@ -231,20 +255,47 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .chip .dot { inline-size: 10px; block-size: 10px; border-radius: 3px; background: var(--tab, var(--cat-added)); }
 .chip .n { color: var(--muted); font-weight: 500; }
-.chip-tools { display: inline-flex; gap: .4rem; flex: none; }
 .chip-icon { padding-inline: .6rem; color: var(--muted); }
 .chip-icon svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
 .chip-icon:hover { color: var(--ink); }
-/* Finder's common ingredients wrap on touch too, so all of them show */
-#find-quick { flex-wrap: wrap; overflow: visible; }
-#status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
+/* Close under the tags: pulls back most of the filters' .75rem gap */
+/* Chips stay on one line; Sort drops below, right-aligned, only if they cannot share it */
+/* Tags pencil at the right of its line, in a column with the field's pencil and Sort */
+.cat-edit { margin-inline-start: auto; }
+#status-chips { flex: 0 1 auto; flex-wrap: nowrap; overflow: visible; }
+/* Status chips with Sort at the end of the same line */
+.status-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: -.35rem; }
+.status-row .sort { position: relative; flex: none; margin-inline-start: auto; }
+.status-row .sort[hidden] { display: none; }
+.sort-btn { display: grid; place-items: center; inline-size: 40px; block-size: 36px; min-block-size: 36px; padding: 0;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); cursor: pointer; }
+.sort-btn:hover, .sort-btn[data-on], .sort-btn[aria-expanded=true] { color: var(--ink); }
+.sort-icon { inline-size: 18px; block-size: 18px; fill: currentColor; pointer-events: none; }
+/* Uses the suggestions' .options look; opens down from the icon's right edge */
+.sort .sort-menu { inset-inline: auto 0; min-inline-size: 10rem; } /* beats .options, later in the file */
+.sort-menu li { align-items: center; }
+.sort-menu li:focus { outline: none; background: var(--card-2); }
+.sort-menu li[aria-checked=true] { font-weight: 650; }
+.sort-menu li[aria-checked=true]::after { content: '\2713'; color: var(--basil); }
 #tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
-.ing-list { list-style: none; margin: 0; padding: 0; max-block-size: 55vh; overflow-y: auto; }
+/* Room between the rows and the scrollbar */
+.ing-scroll { max-block-size: 60vh; overflow-y: auto; margin-block-end: 1rem; padding-inline-end: .9rem; scrollbar-gutter: stable; }
+.ing-list { list-style: none; margin: 0; padding: 0; }
+.ing-sub { margin: 0 0 .25rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.ing-list + .ing-sub, .hint + .ing-sub { margin-block-start: 1.25rem; }
+/* 'In recipes' and 'Used in' are sortable column headers */
+.ing-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.ing-sort { display: inline-flex; align-items: center; gap: .3rem; min-block-size: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.ing-sort:hover { color: var(--ink); }
+.ing-arrow { font-size: .65rem; }
 .ing-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 48px; border-block-end: 1px solid var(--line); }
 .ing-row:last-child { border-block-end: 0; }
 .ing-name { font-weight: 600; overflow-wrap: anywhere; }
 .ing-row .n { flex: none; color: var(--muted); font-size: .85rem; }
-.ing-row .btn { flex: none; min-block-size: 36px; padding-block: .25rem; }
+.ing-row .btn { flex: none; }
+/* Small buttons for the Ingredients panel (Delete, Add these, Cancel) */
+.btn.btn-sm { min-block-size: 30px; padding: .2rem .65rem; font-size: .82rem; }
+@media (pointer: coarse) { .btn.btn-sm { min-block-size: 36px; } }
 .tag-form { display: grid; gap: .9rem; }
 .tag-form .field { display: grid; gap: .3rem; }
 .tag-form .hint { margin: -.4rem 0 0; }
@@ -257,18 +308,25 @@ body[data-pane2=admin] .view-admin { display: block; }
 .swatch:has(input:checked) { outline: 3px solid var(--ink); outline-offset: 2px; }
 .swatch:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .tag-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .25rem; max-block-size: 55vh; overflow-y: auto; }
-.tag-row-btn { inline-size: 100%; display: flex; align-items: center; gap: .6rem; padding: .55rem .6rem; min-block-size: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
-.tag-row-btn:hover { border-color: var(--muted); }
+/* Divider rows, like the ingredients panel; the whole row opens the tag */
+.tag-row-btn { inline-size: 100%; display: flex; align-items: center; gap: .6rem; padding: .55rem .4rem; min-block-size: 48px; border: 0; border-block-end: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+#tag-dlg li:last-child .tag-row-btn { border-block-end: 0; }
+.tag-row-btn:hover { background: var(--card-2); }
+.tag-head { padding-inline: .4rem; }
+/* The panels' own buttons (Add ingredients, New tag, Done, Save...) a size down */
+#ing-dlg .dialog-buttons .btn, #tag-dlg .dialog-buttons .btn { font-size: .85rem; padding: .4rem .85rem; }
+#ing-dlg .dialog-buttons .btn svg, #tag-dlg .dialog-buttons .btn svg { inline-size: 14px; block-size: 14px; }
 .tag-row-btn .dot { inline-size: 12px; block-size: 12px; border-radius: 3px; background: var(--tab, var(--cat-added)); flex: none; }
 .tag-row-name { flex: 1; font-weight: 600; }
 .tag-row-btn .n { color: var(--muted); font-size: .85rem; }
 .tag-row-btn svg { inline-size: 16px; block-size: 16px; fill: var(--muted); flex: none; }
 .dialog-buttons .btn svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
 .chip[aria-pressed=true] .n { color: inherit; opacity: .75; }
-.sort select { inline-size: auto; min-block-size: 36px; padding-block: .25rem; padding-inline: .9rem 2.4rem; border-radius: 999px; font-size: .875rem; }
 .count { margin: .25rem 1rem .5rem; color: var(--muted); font-size: .85rem; }
-.count-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-inline-end: 1rem; margin-block: .25rem .5rem; }
-.count-row .count { margin-block: 0; }
+.count-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; padding-inline: 1rem; margin-block: .25rem .5rem; }
+/* The count sits centred; Filter (phones only) at the right */
+.count-row .count { grid-column: 2; margin: 0; text-align: center; }
+.count-row .filter-toggle { grid-column: 3; grid-row: 1; justify-self: end; margin: 0; }
 
 /* ---------- Cards (index cards with a coloured tab) ---------- */
 [data-cat='From Mum'] { --tab: var(--cat-mum); }
@@ -281,7 +339,7 @@ body[data-pane2=admin] .view-admin { display: block; }
 .cards { list-style: none; margin: 0; padding: 0 1rem 1rem; display: grid; gap: .6rem; }
 /* 'N recipes use some of these' between the finder's two groups */
 .find-sub { margin-block-start: .6rem; }
-.find-sub .count { margin: 0; }
+.find-sub .count { margin: 0; text-align: center; }
 .find-sub:first-child { margin-block-start: 0; }
 .card {
   position: relative; display: grid; grid-template-columns: 56px 1fr; gap: .8rem; align-items: center;
@@ -384,13 +442,18 @@ body[data-pane2=admin] .view-admin { display: block; }
 .d-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 1.25rem; margin-block-start: 1.5rem; }
 .d-missing { background: var(--card-2); border-radius: var(--radius-card); padding: 1rem; display: grid; gap: .6rem; justify-items: start; }
 .d-missing p { margin: 0; color: var(--muted); }
-.wake { font-size: .85rem; }
+/* Edit, Keep screen on, Find a photo and Delete: one size */
+.d-actions .btn { font-size: .85rem; }
+/* On: highlighted border while the screen is kept awake */
+.wake[aria-pressed=true] { border-color: var(--basil); box-shadow: inset 0 0 0 1px var(--basil); }
 
 /* ---------- Form ---------- */
 .view-form { padding: 1rem 1.25rem 2rem; }
 .rform { display: grid; gap: 1.1rem; max-inline-size: 44rem; }
 .rform h1 { font: 1.6rem/1.2 var(--serif); }
 .fetch-box { display: grid; gap: .5rem; padding: 1rem; border-radius: var(--radius-card); background: var(--card-2); }
+/* The message and recipe choices take no room (or gap) until they have something to show */
+.fetch-box > :empty { display: none; }
 .fetch-row { display: flex; gap: .5rem; }
 .fetch-row input { flex: 1; min-inline-size: 0; }
 .field-help { font-size: .8rem; color: var(--muted); margin-block-start: .25rem; }
@@ -507,8 +570,9 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 }
 
 /* What can I make? - paste a list */
-.bulk { margin-block: .5rem .75rem; }
+#ing-dlg .bulk-box { margin-block-start: 0; } /* the list above already leaves 1rem */
 .bulk-box { display: grid; gap: .4rem; }
+.bulk-box .bulk-actions { margin-block-start: .3rem; }
 /* Same line box as the Paste a list button it replaces, so nothing jumps */
 /* min-block-size and centring match the button's touch target (44px on phones) */
 .bulk-box > .label { display: flex; align-items: center; min-block-size: var(--target); padding-block: .25rem; font-size: .88rem; line-height: 1.5; }
@@ -520,4 +584,3 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 .picker-wrap { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; font-weight: 600; cursor: pointer; }
 .picker-wrap input[type=color] { inline-size: 40px; block-size: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
 #tag-hex { inline-size: 7.5rem; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; text-transform: lowercase; }
-.tag-hex { font-size: .78rem; color: var(--muted); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
