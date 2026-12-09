@@ -1,7 +1,7 @@
 // Quick checks for lib.js against the real seed. Usage: node tools/test-lib.mjs [data/seed.json]
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji } from '../lib.js';
+import { tokMatch, recipeUses, usageCount, suggest, searchRecipes, variantsOf, cleanRecipe, topTags, dishEmoji, mainIngredients, mainWeight } from '../lib.js';
 import { tidyLine, tidyServings, guessTag, parseRecipes } from '../worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from '../worker/src/photo.js';
 import { scaleText, baseServings } from '../units.js';
@@ -35,6 +35,15 @@ console.log('suggest garl  ->', suggest('garl', R).map((s) => `${s.name} [${s.us
 console.log('top tags      ->', topTags(R, 10).map((t) => `${t.name} ${t.used}`).join(', '));
 console.log('usage feta', usageCount(R, 'Feta'), '| search "zucchini":', searchRecipes(R, 'zucchini').map((r) => r.name).join(', '));
 console.log('search "pasta":', searchRecipes(R, 'pasta').length, 'recipes');
+
+// Main ingredients: the head noun decides, the recipe name lifts a tag to the top
+assert.ok(mainWeight('Chilli bean sauce') < mainWeight('Chillies'));
+assert.ok(mainWeight('Fine green beans') < mainWeight('Kidney beans'));
+assert.ok(mainWeight('Black pepper') < mainWeight('Red pepper'));
+assert.deepEqual(mainIngredients({ name: 'Salt and pepper tofu', tags: ['Garlic', 'Salt', 'Black pepper', 'Tofu', 'Cornflour'] }), ['Tofu', 'Salt', 'Black pepper', 'Garlic', 'Cornflour']);
+assert.equal(mainIngredients({ name: 'Weeknight curry', tags: ['Onions', 'Garam masala', 'Paneer', 'Salt'] })[0], 'Paneer');
+assert.equal(mainIngredients({ name: 'Chicken soup', tags: ['Chicken stock', 'Carrots'] })[0], 'Carrots');
+assert.equal(mainIngredients(byName('Artichoke & lemon pesto'))[0], 'Artichoke hearts');
 
 const dirty = cleanRecipe({ name: '  x  ', sourceUrl: 'javascript:alert(1)', image: 'http://insecure/img.png', rating: 9, makeAgain: 'sure', links: [{ label: 'a', url: 'data:text/html,hi' }, { url: 'https://ok.example/' }], tags: ['Leek', 'leek', 'Egg'] });
 assert.equal(dirty.sourceUrl, '');

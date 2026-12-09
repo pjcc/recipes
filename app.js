@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -45,7 +45,7 @@ const state = {
   byId: new Map(),
   inspiration: [],
   categories: [], // [{ name, colour }] from meta/categories: the tags' order and colours
-  q: '', cat: '', status: new Set(),
+  q: '', cat: '', status: '',
   sort: localStorage.getItem('sort') || 'az',
   units: localStorage.getItem('units') || 'as',
   findTags: [],
@@ -313,7 +313,7 @@ function onRecipes(list) {
   renderFind();
   if (state.route.name === 'detail') patchDetail();
   if (state.route.name === 'admin') { renderAdminStats(); renderFill(); }
-  renderSites();
+  renderInspiration();
 }
 
 // ---------- Router ----------
@@ -469,7 +469,7 @@ function tagForm(c) {
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: c ? 'Edit tag' : 'New tag' }),
     h('label', { class: 'field' }, h('span', { class: 'label', text: 'Name' }), name),
     fixed ? h('p', { class: 'hint', text: 'New recipes go here unless you pick a tag, so its name stays. Its colour can change.' }) : null,
-    c && used ? h('p', { class: 'hint', text: `${used} recipe${used === 1 ? '' : 's'} use${used === 1 ? 's' : ''} this tag. Renaming moves them all.` }) : null,
+    c && used ? h('p', { class: 'hint', text: `${used} recipe${used === 1 ? '' : 's'} use${used === 1 ? 's' : ''} this tag.` }) : null,
     swatches,
     err,
     h('div', { class: 'dialog-buttons' },
@@ -479,8 +479,7 @@ function tagForm(c) {
       c && !fixed ? h('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', disabled: used > 0, title: used ? 'Move its recipes to another tag first' : '',
         onclick: async () => {
           try { await store.saveCategories(catList().filter((x) => x.name !== c.name)); if (state.cat === c.name) state.cat = ''; toast(`Deleted the tag \u2018${c.name}\u2019`); tagList(); } catch (e) { saveTagFailed(e); }
-        } }) : null),
-    c && used && !fixed ? h('p', { class: 'hint', text: 'To delete it, move its recipes to another tag first.' }) : null);
+        } }) : null));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = fixed ? c.name : name.value.replace(/\s+/g, ' ').trim().slice(0, LIMITS.category);
@@ -536,7 +535,7 @@ function card(r, extra) {
     r.cooked ? h('span', { class: 'stamp' }, icon('check'), 'Cooked') : null,
     r.rating ? h('span', { class: 'stars-mini', 'aria-label': `${r.rating} out of 5`, text: '★'.repeat(r.rating) }) : null,
     r.makeAgain === 'yes' ? h('span', { text: 'Make again' }) : null,
-    extra || h('span', { class: 'card-tags', text: (r.tags || []).slice(0, 4).join(', ') }),
+    extra || h('span', { class: 'card-tags', text: mainIngredients(r).slice(0, 4).join(', ') }),
   ];
   return h('li', {}, h('a', { class: 'card', href: `#/r/${encodeURIComponent(r.id)}`, dataset: { cat: r.category || 'Other', id: r.id } },
     thumb, h('div', {}, h('div', { class: 'card-name', text: r.name }), h('div', { class: 'card-meta' }, meta))));
@@ -545,9 +544,8 @@ function card(r, extra) {
 function filteredList() {
   let list = searchRecipes(state.recipes, state.q);
   if (state.cat) list = list.filter((r) => (r.category || 'Other') === state.cat);
-  if (state.status.has('cooked')) list = list.filter((r) => r.cooked);
-  if (state.status.has('untried')) list = list.filter((r) => !r.cooked);
-  if (state.status.has('again')) list = list.filter((r) => r.makeAgain === 'yes');
+  if (state.status === 'cooked') list = list.filter((r) => r.cooked);
+  if (state.status === 'again') list = list.filter((r) => r.makeAgain === 'yes');
   const time = (r) => (r.updatedAt && (r.updatedAt.toMillis ? r.updatedAt.toMillis() : r.updatedAt)) || 0;
   if (state.sort === 'rating') list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.name.localeCompare(b.name));
   if (state.sort === 'recent') list = [...list].sort((a, b) => time(b) - time(a));
@@ -581,13 +579,10 @@ $('#q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTim
 $('#status-chips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-status]');
   if (!b) return;
+  // One at a time, like the tags row; pressing the current one goes back to All
   const s = b.dataset.status;
-  if (state.status.has(s)) state.status.delete(s); else {
-    state.status.add(s);
-    if (s === 'cooked') state.status.delete('untried');
-    if (s === 'untried') state.status.delete('cooked');
-  }
-  for (const c of e.currentTarget.children) c.setAttribute('aria-pressed', String(state.status.has(c.dataset.status)));
+  state.status = state.status === s ? '' : s;
+  for (const c of e.currentTarget.children) c.setAttribute('aria-pressed', String(state.status === c.dataset.status));
   renderList();
 });
 $('#sort').value = state.sort;
@@ -690,7 +685,7 @@ function bulkOpen(open) {
   if (open) { $('#bulk-msg').textContent = ''; $('#bulk-text').focus(); }
 }
 $('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
-$('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#find-input').focus(); });
+$('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#bulk-toggle').focus(); });
 $('#bulk-add').addEventListener('click', () => {
   const terms = bulkTerms($('#bulk-text').value);
   if (!terms.length) { $('#bulk-msg').textContent = 'Nothing to add yet.'; return; }
@@ -703,6 +698,7 @@ $('#bulk-add').addEventListener('click', () => {
   const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
   $('#bulk-text').value = '';
   bulkOpen(false);
+  $('#bulk-toggle').focus();
   toast(`Added ${Math.min(fresh.length, room)} ingredient${Math.min(fresh.length, room) === 1 ? '' : 's'}` +
     (skipped ? `, ${skipped} already there` : '') + (over ? `, ${over} over the limit of ${LIMITS.tags}` : ''));
 });
@@ -1209,38 +1205,35 @@ function renderAdmin() {
 
   const checkOut = h('span', { class: 'check-result', role: 'status' });
 
+  // Three cards: people, the recipes themselves, and the services behind them
+  const sub = (text, id) => h('h3', { class: 'admin-sub', text, id });
   $('#admin-view').replaceChildren(h('div', { class: 'admin' },
     h('div', { class: 'd-top' }, backBtn()),
     h('h1', { text: 'Admin' }),
     h('section', { class: 'admin-section' },
-      h('h2', { text: 'Add someone' }),
-      h('p', { class: 'hint', text: 'Google accounts can use \u2018Sign in with Google\u2019. Any other address uses \u2018Get a sign-in link by email\u2019, or press Invite to email them one. The free Firebase plan sends at most 5 sign-in emails a day, shared by everyone, invites included.' }),
-      addForm, err),
-    h('section', { class: 'admin-section' }, h('h2', { id: 'ap-pending-h' }), h('ul', { class: 'people', id: 'ap-pending' })),
-    h('section', { class: 'admin-section' }, h('h2', { id: 'ap-allowed-h' }), h('ul', { class: 'people', id: 'ap-allowed' })),
-    h('section', { class: 'admin-section', id: 'ap-blocked-s' }, h('h2', { id: 'ap-blocked-h' }),
-      h('p', { class: 'hint', text: 'Blocked people cannot sign in or ask again until you unblock them.' }), h('ul', { class: 'people', id: 'ap-blocked' })),
+      h('h2', { text: 'People' }),
+      h('div', { class: 'admin-group waiting', id: 'ap-pending-s', hidden: true }, sub('', 'ap-pending-h'), h('ul', { class: 'people', id: 'ap-pending' })),
+      h('div', { class: 'admin-group' }, sub('', 'ap-allowed-h'), h('ul', { class: 'people', id: 'ap-allowed' })),
+      h('details', { class: 'admin-group admin-more', id: 'ap-blocked-s', hidden: true },
+        h('summary', { id: 'ap-blocked-h' }),
+        h('p', { class: 'hint', text: 'They cannot sign in or ask again until you unblock them.' }), h('ul', { class: 'people', id: 'ap-blocked' })),
+      h('div', { class: 'admin-group' }, sub('Add someone'), addForm, err,
+        h('p', { class: 'hint', text: 'Google accounts sign in with Google; anyone else gets a link by email, or press Invite to send one. The free plan sends 5 sign-in emails a day in all.' }))),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Recipe box' }),
-      h('div', { class: 'stats', id: 'ap-stats' })),
-    h('section', { class: 'admin-section' },
-      h('h2', { text: 'Fill in missing' }),
-      h('p', { class: 'hint', id: 'fill-counts' }),
-      h('div', { class: 'link-list' },
-        h('button', { type: 'button', class: 'btn btn-primary', id: 'fill-btn', onclick: toggleFillAll }),
-        h('span', { class: 'check-result', id: 'fill-status', role: 'status' })),
-      h('details', { class: 'fill-failed', id: 'fill-failed', hidden: true }, h('summary', { id: 'fill-failed-sum' }), h('ul', { id: 'fill-failed-list' }))),
-    h('section', { class: 'admin-section' },
-      h('h2', { text: 'Backup' }),
-      h('p', { class: 'hint', text: 'Download every recipe, with notes and ratings, as one file. Importing a file only adds recipes that are not here yet, so it never overwrites anything.' }),
-      h('div', { class: 'link-list' },
-        h('button', { type: 'button', class: 'btn', text: 'Export backup (JSON)', onclick: exportBackup }),
-        h('label', { class: 'btn file-btn' }, 'Import recipes (JSON)',
-          h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); } })))),
-    h('section', { class: 'admin-section' },
-      h('h2', { text: 'Recipe fetcher' }),
-      h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019. Each person can fetch 20 pages a minute.' }),
-      h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check it works', onclick: () => checkFetcher(checkOut) }), checkOut)),
+      h('div', { class: 'stats', id: 'ap-stats' }),
+      h('div', { class: 'admin-group' }, sub('Fill in missing'),
+        h('p', { class: 'hint', id: 'fill-counts' }),
+        h('div', { class: 'link-list' },
+          h('button', { type: 'button', class: 'btn btn-primary', id: 'fill-btn', onclick: toggleFillAll }),
+          h('span', { class: 'check-result', id: 'fill-status', role: 'status' })),
+        h('details', { class: 'fill-failed', id: 'fill-failed', hidden: true }, h('summary', { id: 'fill-failed-sum' }), h('ul', { id: 'fill-failed-list' }))),
+      h('div', { class: 'admin-group' }, sub('Backup'),
+        h('div', { class: 'link-list' },
+          h('button', { type: 'button', class: 'btn', text: 'Export backup', onclick: exportBackup }),
+          h('label', { class: 'btn file-btn' }, 'Import recipes',
+            h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); } }))),
+        h('p', { class: 'hint', text: 'One JSON file with every recipe, note and rating. Importing only adds recipes that are not here yet.' }))),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Behind the scenes' }),
       h('div', { class: 'link-list' },
@@ -1249,7 +1242,9 @@ function renderAdmin() {
         outLink(`${FB_CONSOLE}/firestore/databases/-default-/security/rules`, 'Access rules'),
         outLink(`${FB_CONSOLE}/usage`, 'Usage'),
         outLink('https://dash.cloudflare.com/', 'Cloudflare'),
-        outLink('https://github.com/pjcc/recipes', 'Code')))));
+        outLink('https://github.com/pjcc/recipes', 'Code')),
+      h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check the recipe fetcher', onclick: () => checkFetcher(checkOut) }), checkOut),
+      h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019 and Fill in missing: 20 pages a minute each.' }))));
   renderPeople();
   renderAdminStats();
   renderFill();
@@ -1270,9 +1265,11 @@ function renderFill() {
   const unfetchable = rs.filter((r) => needsDetails(r) && !FETCHABLE(r.sourceUrl)).length;
   const noPhoto = rs.filter((r) => !r.image).length;
   const calls = fetchable + noPhoto;
-  counts.textContent = `${fetchable} recipe${fetchable === 1 ? '' : 's'} missing a method can be fetched from their link` +
-    (unfetchable ? ` (${unfetchable} more have no usable link, an Instagram post or none at all, and need adding by hand)` : '') +
-    `. ${noPhoto} ha${noPhoto === 1 ? 's' : 've'} no photo: each gets the photo from its page, or an openly licensed one found by name. Nothing already filled in is replaced. Takes about ${Math.max(1, Math.ceil(calls * 3.4 / 60))} min; keep this tab open.`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  counts.textContent = calls
+    ? `${plural(fetchable, 'method')} to fetch from recipe links and ${plural(noPhoto, 'photo')} to find. About ${Math.max(1, Math.ceil(calls * 3.4 / 60))} min with this tab open; nothing already there is replaced.`
+    : 'Every recipe with a usable link has its method and a photo.';
+  if (unfetchable) counts.textContent += ` ${plural(unfetchable, 'recipe')} without a usable link (an Instagram post or none) need${unfetchable === 1 ? 's' : ''} the method adding by hand.`;
   const btn = $('#fill-btn');
   btn.textContent = fill && !fill.finished ? 'Stop' : 'Fetch all missing';
   btn.disabled = !fill && !fillQueue().length;
@@ -1325,7 +1322,7 @@ function renderAdminStats() {
   const full = rs.filter((r) => r.ingredients.length && r.steps.length).length;
   const stat = (n, label) => h('div', { class: 'stat' }, h('b', { text: String(n) }), h('span', { text: label }));
   box.replaceChildren(stat(rs.length, 'recipes'), stat(rs.filter((r) => r.cooked).length, 'cooked'), stat(rs.filter((r) => r.rating).length, 'rated'),
-    stat(full, 'with full method'), stat(rs.length - full, 'missing details'));
+    stat(full, 'with full method'));
 }
 
 function renderPeople() {
@@ -1339,13 +1336,13 @@ function renderPeople() {
       h('div', { class: 'person-email' }, email, pill ? h('span', { class: 'pill', text: pill }) : null),
       h('div', { class: 'person-meta', text: [name, meta].filter(Boolean).join(' \u00b7 ') })),
     h('div', { class: 'person-actions' }, actions));
-  const empty = (text) => h('li', { class: 'person-meta', text });
 
-  $('#ap-pending-h').textContent = pending.length ? `Waiting for approval (${pending.length})` : 'Waiting for approval';
-  $('#ap-pending').replaceChildren(...(pending.length ? pending.map((r) => row(r.id, r.name, `asked ${when(r.createdAt)}`, [
+  $('#ap-pending-s').hidden = !pending.length;
+  $('#ap-pending-h').textContent = `Waiting for approval (${pending.length})`;
+  $('#ap-pending').replaceChildren(...pending.map((r) => row(r.id, r.name, `asked ${when(r.createdAt)}`, [
     h('button', { type: 'button', class: 'btn btn-primary', text: 'Approve', onclick: (e) => { e.currentTarget.disabled = true; store.addPerson(r.id, r.name).then(() => toast(`Approved ${r.id}`), () => toast('Could not approve. Try again')); } }),
     armedButton('Block', () => store.block(r.id, r.name)),
-  ])) : [empty('Nobody is waiting. People who sign in without access can ask from the sign-in screen.')]));
+  ])));
 
   const sorted = [...allowed].sort((a, b) => (b.admin === true) - (a.admin === true) || a.id.localeCompare(b.id));
   $('#ap-allowed-h').textContent = `Has access (${allowed.length})`;
@@ -1471,24 +1468,40 @@ function sourceHref(s) {
   const k = KNOWN_SOURCES.find(([re]) => re.test(t));
   return k ? k[1] : '';
 }
-const outItem = (text, href, n) => h('li', {}, href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer', text }) : text, n ? h('span', { class: 'n', text: ` ${n}` }) : null);
+const recipesText = (n) => `${n} recipe${n === 1 ? '' : 's'}`;
+const outItem = (text, href, n) => h('li', {}, href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer', text }) : h('span', { text }),
+  n ? h('span', { class: 'n', text: recipesText(n) }) : null);
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
+// One list, most used first: the go-to places saved with the recipe box (the
+// spreadsheet's list) and every website a recipe links to. A website that is a
+// go-to place counts towards it rather than appearing twice
+let sitesAll = false;
 function renderInspiration() {
-  $('#inspiration-list').replaceChildren(...state.inspiration.map((s) => outItem(s, sourceHref(s))));
-  renderSites();
-}
-
-// Websites the recipes link to, most used first
-function renderSites() {
   const counts = new Map();
   for (const r of state.recipes) {
     if (!FETCHABLE(r.sourceUrl)) continue;
-    try { const host = new URL(r.sourceUrl).hostname.replace(/^www\./, ''); counts.set(host, (counts.get(host) || 0) + 1); } catch { /* skip */ }
+    const host = hostOf(r.sourceUrl);
+    if (host) counts.set(host, (counts.get(host) || 0) + 1);
   }
-  const top = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
-  $('#sites-head').hidden = !top.length;
-  $('#sites-list').replaceChildren(...top.map(([host, n]) => outItem(host, `https://${host}/`, n)));
-  $('#inspiration').hidden = !state.inspiration.length && !top.length;
+  const claimed = new Set();
+  const rows = state.inspiration.map((s, i) => {
+    const href = sourceHref(s);
+    const host = href && !/instagram\.com$/.test(hostOf(href)) ? hostOf(href) : '';
+    let n = 0;
+    if (host) for (const [k, c] of counts) if (k === host || k.endsWith(`.${host}`)) { n += c; claimed.add(k); }
+    return { text: s, href, n, i };
+  });
+  for (const [host, n] of counts) if (!claimed.has(host)) rows.push({ text: host, href: `https://${host}/`, n, i: Infinity });
+  // Ties: saved places in their saved order, then websites A to Z
+  rows.sort((a, b) => b.n - a.n || a.i - b.i || a.text.localeCompare(b.text));
+  const SHOW = 8;
+  const items = rows.map((r, i) => { const li = outItem(r.text, r.href, r.n); li.hidden = i >= SHOW && !sitesAll; return li; });
+  const more = rows.length > SHOW && !sitesAll
+    ? h('li', { class: 'source-more' }, h('button', { type: 'button', class: 'link-btn', text: `Show all ${rows.length}`, onclick: () => { sitesAll = true; renderInspiration(); } }))
+    : null;
+  $('#inspiration-list').replaceChildren(...items, ...(more ? [more] : []));
+  $('#inspiration').hidden = !rows.length;
 }
 
 // Light dismiss for the menu where closedby is not supported (Safari)

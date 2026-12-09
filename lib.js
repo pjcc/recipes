@@ -2,6 +2,7 @@
 // suggestions, search and record clean-up. No DOM, no Firebase - tested in Node.
 import { COMMON_INGREDIENTS } from './ingredients.js';
 import { SYNONYMS } from './synonyms.js';
+import { MAIN_WEIGHTS } from './mains.js';
 import { tidyLine, tidyServings } from './worker/src/parse.js';
 
 export const LIMITS = { name: 200, category: 60, tag: 60, tags: 30, line: 500, lines: 100, step: 2000, steps: 60, short: 60, url: 1000, notes: 5000, links: 5 };
@@ -144,6 +145,45 @@ export function topTags(recipes, n = 12) {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([k, c]) => ({ name: names.get(k), used: c }));
 }
 
+// --- Main ingredients: which tags best sum up a recipe (weights in mains.js) ---
+const MAIN_RULES = MAIN_WEIGHTS.flatMap(([w, phrases]) => phrases.map((p) => ({ w, t: tokens(p) })));
+const NAME_BONUS = 200;
+const UNKNOWN_WEIGHT = 40;
+// Words that say nothing about which ingredient it is, so never count as a name match
+const NAME_FILLER = new Set(['red', 'green', 'white', 'black', 'yellow', 'brown', 'dark', 'light', 'fresh', 'dried', 'ground', 'chopped', 'tinned',
+  'frozen', 'raw', 'smoked', 'large', 'small', 'baby', 'new', 'fine', 'plain', 'sweet', 'natural', 'greek', 'vegan', 'veggie', 'fake', 'mixed',
+  'wild', 'pure', 'extra', 'virgin', 'sprinkle', 'unsweetened', 'sifted', 'cooking', 'and', 'of', 'the', 'with']);
+
+// Find the phrase at the end of the tag (its head noun) first, then the longest
+export function mainWeight(tag) {
+  const t = tokens(tag);
+  if (!t.length) return 0;
+  let best = null;
+  for (const r of MAIN_RULES) {
+    const n = r.t.length;
+    for (let i = 0; i + n <= t.length; i++) {
+      if (!r.t.every((w, j) => tokMatch(w, t[i + j]))) continue;
+      const atHead = i + n === t.length;
+      if (!best || atHead > best.atHead || (atHead === best.atHead && n > best.n)) best = { w: r.w, n, atHead };
+    }
+  }
+  return best ? best.w : UNKNOWN_WEIGHT;
+}
+
+// The recipe's tags, most likely main ingredient first. Ties keep list order
+export function mainIngredients(r) {
+  const name = tokens(r && r.name);
+  return ((r && r.tags) || []).map((tag, i) => {
+    const t = tokens(tag);
+    const w = mainWeight(tag);
+    // A seasoning only counts by its own word: 'Chicken stock' is not the
+    // point of 'Chicken soup', but 'Artichoke hearts' is of 'Artichoke pesto'
+    const words = w <= 10 ? t.slice(-1) : t.filter((x) => !NAME_FILLER.has(x));
+    const inName = words.some((x) => name.some((n) => tokMatch(n, x)));
+    return { tag, i, score: w + (inName ? NAME_BONUS : 0) };
+  }).sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.tag);
+}
+
 // --- Cleaning records (form input, imports) to the shape the rules accept ---
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max);
 export function safeUrl(v, httpsOnly = false) {
@@ -187,7 +227,7 @@ export function cleanRecipe(r) {
 }
 
 // A picture for recipes with no photo. The dish type in the name wins (a leek
-// pie is a pie), then the first main ingredient that has an emoji
+// pie is a pie), then the likeliest main ingredient that has an emoji
 const DISH_EMOJI = [
   [/\b(?:cake|brownies?|traybake|cheesecake)\b/, '🍰'], [/\b(?:cookies?|biscuits?)\b/, '🍪'], [/\b(?:muffins?|cupcakes?)\b/, '🧁'],
   [/\b(?:danish|croissants?|pastr(?:y|ies)|puffs?)\b/, '🥐'], [/\bpies?\b|\btarts?\b|\bquiche\b/, '🥧'], [/\bpizzas?\b/, '🍕'],
@@ -213,7 +253,7 @@ const INGREDIENT_EMOJI = [
 export function dishEmoji(r) {
   const name = String((r && r.name) || '').toLowerCase();
   for (const [re, e] of DISH_EMOJI) if (re.test(name)) return e;
-  for (const t of [...((r && r.tags) || []), name]) {
+  for (const t of [...mainIngredients(r), name]) {
     const s = String(t).toLowerCase();
     for (const [re, e] of INGREDIENT_EMOJI) if (re.test(s)) return e;
   }
