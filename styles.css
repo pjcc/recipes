@@ -220,13 +220,14 @@ body[data-pane2=admin] .view-admin { display: block; }
 .find-box .options { max-block-size: min(22rem, 50vh); }
 /* Filters: always shown on wide screens, behind the Filter button on phones */
 .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-.filter-toggle { min-block-size: 36px; margin-inline-start: auto; }
+.filter-toggle { min-block-size: 36px; }
 @media (width < 60rem) { .filters:not(.open) { display: none; } }
 @media (width >= 60rem) { .count-row .filter-toggle { display: none; } } /* beats .chip's display, which comes later */
-.bulk-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
-/* Secondary: greyed so they do not compete with the field and the results */
-.bulk-links .link-btn { color: var(--muted); text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
-.bulk-links .link-btn:hover { color: var(--ink); }
+/* The field with the Edit ingredients button beside it */
+.find-row { display: flex; gap: .5rem; align-items: center; }
+.find-row .find-box { flex: 1; min-inline-size: 0; }
+.find-row .find-edit { flex: none; inline-size: 46px; min-block-size: 46px; padding: 0; justify-content: center; border-radius: var(--radius-ctl); }
+.find-row .find-edit svg { inline-size: 18px; block-size: 18px; }
 /* Pinned to the field's right edge, so it never wraps under the chips */
 .find-box:has(.find-clear:not([hidden])) { padding-inline-end: 2.9rem; }
 .find-clear { position: absolute; inset-inline-end: .35rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 36px; block-size: 36px; min-block-size: 36px; min-inline-size: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.35rem; line-height: 1; cursor: pointer; }
@@ -246,11 +247,22 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .chip .dot { inline-size: 10px; block-size: 10px; border-radius: 3px; background: var(--tab, var(--cat-added)); }
 .chip .n { color: var(--muted); font-weight: 500; }
-.chip-tools { display: inline-flex; gap: .4rem; flex: none; }
 .chip-icon { padding-inline: .6rem; color: var(--muted); }
 .chip-icon svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
 .chip-icon:hover { color: var(--ink); }
-#status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
+/* Close under the tags: pulls back most of the filters' .75rem gap */
+/* Chips stay on one line; Sort drops below, right-aligned, only if they cannot share it */
+#status-chips { flex: 0 1 auto; flex-wrap: nowrap; overflow: visible; }
+/* Status chips with Sort at the end of the same line */
+.status-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: -.35rem; }
+.status-row .sort { position: relative; flex: none; margin-inline-start: auto; display: grid; place-items: center; inline-size: 40px; block-size: 36px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); cursor: pointer; }
+@media (pointer: coarse) { .status-row .sort { block-size: 40px; inline-size: 44px; } }
+.status-row .sort:hover, .status-row .sort[data-on] { color: var(--ink); }
+.status-row .sort:has(select:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sort-icon { inline-size: 18px; block-size: 18px; fill: currentColor; pointer-events: none; }
+.status-row .sort select { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-block-size: 0; padding: 0; opacity: 0; cursor: pointer; }
+.status-row .sort[hidden] { display: none; }
 #tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
 /* Room between the rows and the scrollbar */
 .ing-scroll { max-block-size: 60vh; overflow-y: auto; margin-block-end: 1rem; padding-inline-end: .9rem; scrollbar-gutter: stable; }
@@ -266,7 +278,10 @@ body[data-pane2=admin] .view-admin { display: block; }
 .ing-row:last-child { border-block-end: 0; }
 .ing-name { font-weight: 600; overflow-wrap: anywhere; }
 .ing-row .n { flex: none; color: var(--muted); font-size: .85rem; }
-.ing-row .btn { flex: none; min-block-size: 36px; padding-block: .25rem; }
+.ing-row .btn { flex: none; }
+/* Small buttons for the Ingredients panel (Delete, Add these, Cancel) */
+.btn.btn-sm { min-block-size: 30px; padding: .2rem .65rem; font-size: .82rem; }
+@media (pointer: coarse) { .btn.btn-sm { min-block-size: 36px; } }
 .tag-form { display: grid; gap: .9rem; }
 .tag-form .field { display: grid; gap: .3rem; }
 .tag-form .hint { margin: -.4rem 0 0; }
@@ -289,8 +304,10 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip[aria-pressed=true] .n { color: inherit; opacity: .75; }
 .sort select { inline-size: auto; min-block-size: 36px; padding-block: .25rem; padding-inline: .9rem 2.4rem; border-radius: 999px; font-size: .875rem; }
 .count { margin: .25rem 1rem .5rem; color: var(--muted); font-size: .85rem; }
-.count-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-inline-end: 1rem; margin-block: .25rem .5rem; }
-.count-row .count { margin-block: 0; }
+.count-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; padding-inline: 1rem; margin-block: .25rem .5rem; }
+/* The count sits centred; Filter (phones only) at the right */
+.count-row .count { grid-column: 2; margin: 0; text-align: center; }
+.count-row .filter-toggle { grid-column: 3; grid-row: 1; justify-self: end; margin: 0; }
 
 /* ---------- Cards (index cards with a coloured tab) ---------- */
 [data-cat='From Mum'] { --tab: var(--cat-mum); }
@@ -303,7 +320,7 @@ body[data-pane2=admin] .view-admin { display: block; }
 .cards { list-style: none; margin: 0; padding: 0 1rem 1rem; display: grid; gap: .6rem; }
 /* 'N recipes use some of these' between the finder's two groups */
 .find-sub { margin-block-start: .6rem; }
-.find-sub .count { margin: 0; }
+.find-sub .count { margin: 0; text-align: center; }
 .find-sub:first-child { margin-block-start: 0; }
 .card {
   position: relative; display: grid; grid-template-columns: 56px 1fr; gap: .8rem; align-items: center;
@@ -529,7 +546,7 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 }
 
 /* What can I make? - paste a list */
-.bulk { margin-block: -.25rem 0; }
+.bulk { margin-block: 0 .75rem; }
 .bulk-box { display: grid; gap: .4rem; }
 /* Same line box as the Paste a list button it replaces, so nothing jumps */
 /* min-block-size and centring match the button's touch target (44px on phones) */

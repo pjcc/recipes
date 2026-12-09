@@ -84,49 +84,41 @@
         <div class="view view-list">
           <div class="toolbar">
             <!-- One field: typing searches; picking an ingredient adds it as a chip and ranks recipes by what they use -->
-            <div class="tag-input find-box" data-combobox="find">
-              <svg class="find-icon" aria-hidden="true"><use href="icons/sprite.svg#search"/></svg>
-              <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
-              <input type="text" id="find-input" placeholder="Search, or add what you have" aria-label="Search recipes, or add ingredients you have" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="search">
-              <button type="button" class="find-clear" id="find-clear" aria-label="Clear all ingredients" title="Clear all" hidden>&times;</button>
-              <ul class="options" id="find-options" role="listbox" aria-label="Ingredient suggestions" hidden></ul>
-            </div>
-            <div class="bulk">
-              <div class="bulk-links" id="bulk-links">
-                <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
-                <button type="button" class="link-btn" id="ing-edit" aria-haspopup="dialog">Edit ingredients</button>
+            <div class="find-row">
+              <div class="tag-input find-box" data-combobox="find">
+                <svg class="find-icon" aria-hidden="true"><use href="icons/sprite.svg#search"/></svg>
+                <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
+                <input type="text" id="find-input" placeholder="Search, or add what you have" aria-label="Search recipes, or add ingredients you have" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="search">
+                <button type="button" class="find-clear" id="find-clear" aria-label="Clear all ingredients" title="Clear all" hidden>&times;</button>
+                <ul class="options" id="find-options" role="listbox" aria-label="Ingredient suggestions" hidden></ul>
               </div>
-              <div class="bulk-box" id="bulk-box" hidden>
-                <label class="label" for="bulk-text">Paste ingredients, separated by commas or new lines</label>
-                <textarea id="bulk-text" rows="4" placeholder="chickpeas, feta, 2 lemons&#10;spinach&#10;200g pasta"></textarea>
-                <div class="bulk-actions">
-                  <button type="button" class="btn btn-primary" id="bulk-add">Add these</button>
-                  <button type="button" class="btn btn-quiet" id="bulk-cancel">Cancel</button>
-                  <span class="field-help" id="bulk-msg" role="status"></span>
-                </div>
-              </div>
+              <button type="button" class="chip chip-icon find-edit" id="ing-edit" aria-label="Edit ingredients" title="Edit ingredients" aria-haspopup="dialog"><svg aria-hidden="true"><use href="icons/sprite.svg#edit"/></svg></button>
             </div>
             <!-- Behind the Filter button on phones; always shown on wide screens -->
             <div class="filters" id="filters">
               <div class="chips" id="cat-chips" role="group" aria-label="Tag"></div>
-              <div class="chips" role="group" aria-label="Status" id="status-chips">
-                <button type="button" class="chip" data-status="" aria-pressed="true">All</button>
-                <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
-                <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
+              <div class="status-row">
+                <div class="chips" role="group" aria-label="Status" id="status-chips">
+                  <button type="button" class="chip" data-status="" aria-pressed="true">All</button>
+                  <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
+                  <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
+                </div>
+                <!-- An icon button: the real select sits invisibly over it, so it opens the usual list -->
+                <label class="sort" title="Sort"><span class="visually-hidden">Sort</span>
+                  <svg class="sort-icon" aria-hidden="true"><use href="icons/sprite.svg#sort"/></svg>
+                  <select id="sort">
+                    <option value="az">A to Z</option>
+                    <option value="added">Added</option>
+                    <option value="recent">Changed</option>
+                    <option value="rating">Rated</option>
+                  </select>
+                </label>
               </div>
             </div>
           </div>
           <div class="count-row">
             <p class="count" id="list-count" aria-live="polite"></p>
             <button type="button" class="chip filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="filters">Filter</button>
-            <label class="sort"><span class="visually-hidden">Sort</span>
-              <select id="sort">
-                <option value="az">A to Z</option>
-                <option value="added">Added</option>
-                <option value="recent">Changed</option>
-                <option value="rating">Rated</option>
-              </select>
-            </label>
           </div>
           <ul class="cards" id="list"></ul>
         </div>
@@ -176,7 +168,23 @@
   </dialog>
 
   <!-- Typed-in ingredients: delete unused ones -->
-  <dialog id="ing-dlg" aria-labelledby="ing-dlg-title" closedby="any"></dialog>
+  <dialog id="ing-dlg" aria-labelledby="ing-dlg-title" closedby="any">
+    <h1 class="dialog-title" id="ing-dlg-title">Ingredients</h1>
+    <div class="bulk">
+      <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
+      <div class="bulk-box" id="bulk-box" hidden>
+        <label class="label" for="bulk-text">Paste ingredients, separated by commas or new lines</label>
+        <textarea id="bulk-text" rows="4" placeholder="chickpeas, feta, 2 lemons&#10;spinach&#10;200g pasta"></textarea>
+        <div class="bulk-actions">
+          <button type="button" class="btn btn-sm btn-primary" id="bulk-add">Add these</button>
+          <button type="button" class="btn btn-sm btn-quiet" id="bulk-cancel">Cancel</button>
+          <span class="field-help" id="bulk-msg" role="status"></span>
+        </div>
+      </div>
+    </div>
+    <div class="ing-scroll" id="ing-scroll"></div>
+    <div class="dialog-buttons"><button type="button" class="btn btn-quiet" id="ing-done" autofocus>Done</button></div>
+  </dialog>
 
   <!-- Confirm delete -->
   <dialog id="confirm" aria-labelledby="confirm-title">

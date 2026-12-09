@@ -451,9 +451,8 @@ function renderCats() {
     onclick: () => { state.cat = state.cat === value ? '' : value; renderCats(); renderList(); },
   }, value ? h('span', { class: 'dot' }) : null, label, h('span', { class: 'n', text: String(n) }));
   box.replaceChildren(chip('', 'All', state.recipes.length), ...catList().map((c) => chip(c.name, c.name, counts.get(c.name) || 0)),
-    h('span', { class: 'chip-tools' },
-      h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Add a tag', title: 'Add a tag', onclick: () => tagForm(null) }, icon('plus')),
-      h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Edit tags', title: 'Edit tags', onclick: tagList }, icon('edit'))));
+    // Last in the row, so it wraps only when the row is full; New tag is inside
+    h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Edit tags', title: 'Edit tags', onclick: tagList }, icon('edit')));
 }
 
 // ---------- Tags (recipe categories): order and colour are shared in meta/categories ----------
@@ -605,19 +604,22 @@ function tagList() {
 // Everyone's typed-in ingredients. One that is no recipe's tag can be deleted; one
 // that is stays, since it shows in the chips as a recipe tag anyway
 let ingSort = { key: 'name', dir: 1 };
+// The panel's frame (title, Paste a list, Done) is static, so a re-render
+// never wipes a list being pasted; only the scrolling lists are rebuilt
 function ingredientList() {
   const dlg = $('#ing-dlg');
   const rows = [...state.added].sort((a, b) => a.localeCompare(b)).map((name) => {
     const used = tagCount(state.recipes, name);
+    // One tap deletes: the shared list is easy to add back to
+    const del = h('button', { type: 'button', class: 'btn btn-sm', text: 'Delete', onclick: async () => {
+      del.disabled = true;
+      const before = state.added;
+      state.added = before.filter((n) => n !== name);
+      renderList();
+      try { await store.removeIngredient(name); toast(`Deleted \u2018${name}\u2019`); } catch (e) { state.added = before; renderList(); toast(`Did not work: ${(e && e.code) || 'check your connection'}`); }
+    } });
     return h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: name }),
-      used ? h('span', { class: 'n', text: `Used in ${used} ${used === 1 ? 'recipe' : 'recipes'}` })
-        : armedButton('Delete', async () => {
-          const before = state.added;
-          state.added = before.filter((n) => n !== name);
-          renderList();
-          try { await store.removeIngredient(name); } catch (e) { state.added = before; renderList(); throw e; }
-          toast(`Deleted \u2018${name}\u2019`);
-        }));
+      used ? h('span', { class: 'n', text: `Used in ${used} ${used === 1 ? 'recipe' : 'recipes'}` }) : del);
   });
   // Below: every ingredient the recipes use, for reference (they belong to
   // recipes, so they are changed by editing a recipe, not here)
@@ -632,17 +634,13 @@ function ingredientList() {
     'aria-label': `${label}, sort${key === k ? (dir > 0 ? ', ascending' : ', descending') : ''}`,
     onclick: () => { ingSort = key === k ? { key: k, dir: -dir } : { key: k, dir: k === 'used' ? -1 : 1 }; ingredientList(); $(`#ing-sort-${k}`).focus(); } },
     label, key === k ? h('span', { class: 'ing-arrow', 'aria-hidden': 'true', text: dir > 0 ? '\u25b2' : '\u25bc' }) : null);
-  dlg.replaceChildren(
-    h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Ingredients' }),
-    h('div', { class: 'ing-scroll' },
-      h('h2', { class: 'ing-sub', text: 'Typed in' }),
-      rows.length ? h('ul', { class: 'ing-list' }, rows)
-        : h('p', { class: 'hint', text: 'Ingredients you type in that are not on the usual list show up here.' }),
-      inRecipes.length ? h('h2', { class: 'ing-sub ing-head' }, sortBtn('name', `In recipes (${inRecipes.length})`), sortBtn('used', 'Used in')) : null,
-      inRecipes.length ? h('ul', { class: 'ing-list' }, inRecipes) : null),
-    h('div', { class: 'dialog-buttons' }, h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', autofocus: true, onclick: () => dlg.close() })));
-  if (!dlg.open) dlg.showModal();
+  $('#ing-scroll').replaceChildren(
+    rows.length ? h('ul', { class: 'ing-list' }, rows) : '',
+    inRecipes.length ? h('h2', { class: 'ing-sub ing-head' }, sortBtn('name', `In recipes (${inRecipes.length})`), sortBtn('used', 'Used in')) : '',
+    inRecipes.length ? h('ul', { class: 'ing-list' }, inRecipes) : '');
+  if (!dlg.open) { bulkOpen(false); dlg.showModal(); }
 }
+$('#ing-done').addEventListener('click', () => $('#ing-dlg').close());
 
 function saveTagFailed(e) {
   toast(e && e.code === 'permission-denied' ? 'Tags cannot be saved yet: the database rules need publishing (see SETUP)' : `Not saved: ${e && e.message ? e.message : 'check your connection'}`);
@@ -685,8 +683,18 @@ function renderList() {
   const chosen = state.findTags;
   const ul = $('#list');
   $('#sort').closest('.sort').hidden = chosen.length > 0; // ranked by matches instead
+  // The icon says which order is on in its tooltip, and darkens when it is not A to Z
+  const sortLabel = $('#sort').closest('.sort');
+  sortLabel.title = `Sort: ${$('#sort').selectedOptions[0].textContent}`;
+  sortLabel.toggleAttribute('data-on', state.sort !== 'az');
   $('#find-input').placeholder = chosen.length ? 'Add another' : 'Search, or add what you have';
   $('#find-clear').hidden = !chosen.length;
+  // Status chips show counts, like the tags
+  const nStatus = { '': state.recipes.length, cooked: state.recipes.filter((r) => r.cooked).length, again: state.recipes.filter((r) => r.makeAgain === 'yes').length };
+  for (const c of $('#status-chips').children) {
+    const n = c.querySelector('.n') || c.appendChild(h('span', { class: 'n' }));
+    n.textContent = String(nStatus[c.dataset.status]);
+  }
   const nf = (state.cat ? 1 : 0) + (state.status ? 1 : 0);
   $('#filter-toggle').replaceChildren('Filter', nf ? h('span', { class: 'n', text: String(nf) }) : '');
   if (chosen.length) { renderRanked(list, chosen); markCurrentCard(); return; }
@@ -920,11 +928,12 @@ function bulkTerms(text) {
 function bulkOpen(open) {
   $('#bulk-box').hidden = !open;
   $('#bulk-toggle').setAttribute('aria-expanded', String(open));
-  $('#bulk-links').hidden = open;
+  $('#bulk-toggle').hidden = open;
   if (open) { $('#bulk-msg').textContent = ''; $('#bulk-text').focus(); }
 }
 $('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
 $('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#bulk-toggle').focus(); });
+// Paste a list lives in the Ingredients panel: adding closes it so the results show
 $('#bulk-add').addEventListener('click', () => {
   const terms = bulkTerms($('#bulk-text').value);
   if (!terms.length) { $('#bulk-msg').textContent = 'Nothing to add yet.'; return; }
@@ -938,7 +947,7 @@ $('#bulk-add').addEventListener('click', () => {
   const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
   $('#bulk-text').value = '';
   bulkOpen(false);
-  $('#bulk-toggle').focus();
+  $('#ing-dlg').close();
   toast(`Added ${Math.min(fresh.length, room)} ingredient${Math.min(fresh.length, room) === 1 ? '' : 's'}` +
     (skipped ? `, ${skipped} already there` : '') + (over ? `, ${over} over the limit of ${LIMITS.tags}` : ''));
 });
