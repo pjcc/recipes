@@ -235,3 +235,9 @@ New prompts are added at the end as they come in.
 > pasted. on mobile, what can i make page, the ingred list only shows a couple as it scrolls off to the right. make them wrap and show like on desktop
 >
 > on that page, make selecting/adding one select it and close the dropdown so results are immediately visible
+
+### 17:56 UTC
+
+> change 'Add what you have. Recipes using the most of it come first.' to 'Add what you have.'
+>
+> change 'Uses it' to just show the selected ingreds

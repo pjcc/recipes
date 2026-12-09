@@ -752,7 +752,8 @@ function renderFind() {
     .sort((a, b) => b.hits.length - a.hits.length || a.needs.length - b.needs.length || (b.r.rating || 0) - (a.r.rating || 0));
   $('#find-count').textContent = `${results.length} ${results.length === 1 ? 'recipe uses' : 'recipes use'} ${chosen.length === 1 ? 'it' : 'some of these'}`;
   ul.replaceChildren(...(results.length ? results.map(({ r, hits, needs }) => card(r, h('span', {},
-    h('span', { class: 'match', text: chosen.length > 1 ? `Uses ${hits.length} of ${chosen.length}` : 'Uses it' }),
+    // The chosen ingredients this recipe uses, by name
+    h('span', { class: 'match', text: hits.join(', ') }),
     needs.length ? ` · also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '…' : ''}` : ''))) : [h('li', { class: 'empty' }, h('p', { text: 'No recipe uses that yet.' }))]));
   markCurrentCard();
 }
