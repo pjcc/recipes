@@ -1,7 +1,7 @@
 // App-shell cache. Bump VERSION on every deploy that changes a shell file.
 // Firestore keeps its own offline copy of the recipes in IndexedDB, so this
 // only has to make the app itself open without a network.
-const VERSION = 'v15';
+const VERSION = 'v16';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'config.js', 'lib.js', 'ingredients.js', 'synonyms.js', 'mains.js', 'units.js', 'worker/src/parse.js', 'worker/src/photo.js',
   'manifest.webmanifest', 'icons/sprite.svg', 'icons/icon.svg', 'icons/chevron.svg', 'fonts/young-serif-latin.woff2',

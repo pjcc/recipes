@@ -163,6 +163,7 @@ async function firebaseStore() {
     saveCategories(items) { return F.setDoc(F.doc(db, 'meta', 'categories'), { items }); },
     // arrayUnion, so two people adding at once do not overwrite each other
     addIngredients(names) { return F.setDoc(F.doc(db, 'meta', 'ingredients'), { items: F.arrayUnion(...names) }, { merge: true }); },
+    removeIngredient(name) { return F.setDoc(F.doc(db, 'meta', 'ingredients'), { items: F.arrayRemove(name) }, { merge: true }); },
     async renameCategory(from, to) {
       const ids = state.recipes.filter((r) => (r.category || 'Other') === from).map((r) => r.id);
       for (let i = 0; i < ids.length; i += 400) {
@@ -224,6 +225,7 @@ function demoStore() {
     async importMany(items) { for (const { id, data: d } of items) data.recipes[id] = { id, ...d, updatedAt: Date.now() }; save(); },
     async saveCategories(items) { data.categories = items; state.categories = items; save(); categoriesChanged(); },
     async addIngredients(names) { data.ingredients = [...(data.ingredients || []), ...names]; state.added = data.ingredients; save(); renderFind(); },
+    async removeIngredient(name) { data.ingredients = (data.ingredients || []).filter((n) => n !== name); state.added = data.ingredients; save(); renderFind(); },
     async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Other') === from) r.category = to; save(); },
     async idToken() { return ''; },
   };
@@ -528,6 +530,24 @@ function tagList() {
   if (!dlg.open) dlg.showModal();
 }
 
+// Everyone's typed-in ingredients. One no recipe uses can be deleted; a used
+// one stays, since it is a tag on a recipe anyway
+function ingredientList() {
+  const dlg = $('#ing-dlg');
+  const rows = [...state.added].sort((a, b) => a.localeCompare(b)).map((name) => {
+    const used = usageCount(state.recipes, name);
+    return h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: name }),
+      used ? h('span', { class: 'n', text: `Used in ${used} ${used === 1 ? 'recipe' : 'recipes'}` })
+        : armedButton('Delete', async () => { await store.removeIngredient(name); toast(`Deleted \u2018${name}\u2019`); }));
+  });
+  dlg.replaceChildren(
+    h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Typed-in ingredients' }),
+    rows.length ? h('ul', { class: 'ing-list' }, rows)
+      : h('p', { class: 'hint', text: 'Ingredients you type in that are not on the usual list show up here.' }),
+    h('div', { class: 'dialog-buttons' }, h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', onclick: () => dlg.close() })));
+  if (!dlg.open) dlg.showModal();
+}
+
 function saveTagFailed(e) {
   toast(e && e.code === 'permission-denied' ? 'Tags cannot be saved yet: the database rules need publishing (see SETUP)' : `Not saved: ${e && e.message ? e.message : 'check your connection'}`);
 }
@@ -745,12 +765,15 @@ function renderFind() {
   const quick = [...top, ...hand].filter((t) => !state.findTags.some((x) => key(x) === key(t.name)));
   $('#find-quick').replaceChildren(...quick.map((t) => h('button', {
     type: 'button', class: 'chip', onclick: () => { state.findTags = [...state.findTags, t.name]; finder.renderTags(); renderFind(); },
-  }, t.name, t.used ? h('span', { class: 'n', text: String(t.used) }) : null)));
+  }, t.name, t.used ? h('span', { class: 'n', text: String(t.used) }) : null)),
+    h('span', { class: 'chip-tools' },
+      h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Edit typed-in ingredients', title: 'Edit typed-in ingredients', onclick: ingredientList }, icon('edit'))));
+  if ($('#ing-dlg').open) ingredientList();
   const chosen = state.findTags;
   const ul = $('#find-list');
   if (!chosen.length) {
     $('#find-count').textContent = '';
-    ul.replaceChildren(h('li', { class: 'empty' }, h('p', { text: 'Add an ingredient, or tap one of the common ones above.' })));
+    ul.replaceChildren();
     return;
   }
   const results = state.recipes.map((r) => {
