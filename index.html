@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
-<body data-state="boot" data-pane1="list" data-pane2="none">
+<body data-state="boot" data-pane1="find" data-pane2="none">
 
   <!-- Signed-out and waiting states -->
   <div class="gate" id="gate">
@@ -71,8 +71,8 @@
     <header class="topbar">
       <a class="brand" href="#/">Recipes</a>
       <nav class="tabs" aria-label="Main">
-        <a href="#/" data-tab="list"><svg aria-hidden="true"><use href="icons/sprite.svg#book"/></svg><span>Recipes</span></a>
-        <a href="#/find" data-tab="find"><svg aria-hidden="true"><use href="icons/sprite.svg#basket"/></svg><span>What can I make?</span></a>
+        <a href="#/" data-tab="find"><svg aria-hidden="true"><use href="icons/sprite.svg#book"/></svg><span>Recipes</span></a>
+        <a href="#/list" data-tab="list"><svg aria-hidden="true"><use href="icons/sprite.svg#list"/></svg><span>List</span></a>
         <a href="#/add" data-tab="add"><svg aria-hidden="true"><use href="icons/sprite.svg#plus"/></svg><span>Add</span></a>
       </nav>
       <button type="button" class="avatar" id="menu-btn" aria-label="Account and settings" aria-haspopup="dialog"></button>
@@ -111,7 +111,7 @@
 
         <div class="view view-find">
           <div class="toolbar">
-            <h2 class="pane-title">What can I make?</h2>
+            <h2 class="pane-title">Recipes</h2>
             <p class="hint">Add what you have.</p>
             <div class="tag-input" data-combobox="find">
               <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
@@ -166,6 +166,9 @@
 
   <!-- Add or edit tags (recipe categories) -->
   <dialog id="tag-dlg" aria-labelledby="tag-dlg-title" closedby="any"></dialog>
+
+  <!-- Typed-in ingredients: delete unused ones -->
+  <dialog id="ing-dlg" aria-labelledby="ing-dlg-title" closedby="any"></dialog>
 
   <!-- Confirm delete -->
   <dialog id="confirm" aria-labelledby="confirm-title">

@@ -32,7 +32,7 @@
 - PR #2 merged, Worker redeployed, HTTPS enforced on the Pages sites, secret-scanning alert closed (Firebase web key), stale branch deleted
 - PR #3 (`feat/admin-invite`): Invite button on the Admin page emails a sign-in link (to the fixed `APP_URL`, so an invite sent from localhost still opens the live app); admin stats no longer show zeros when `#/admin` is opened directly
 - PR #3 merged
-- `docs/04-prompts.md`: every prompt so far, verbatim (emails replaced with placeholders), kept up to date from now on
+- `docs/04-prompts.md`: every prompt, verbatim, rebuilt by `tools/build-prompts-doc.py`. Local only since 9 Dec 2026 (git-ignored, not in the repo)
 - PR #4 (`feat/fetch-all-photos-sources`): text fallback parser (the artichoke pesto blog post now parses), Worker `/photo` (Openverse), photo from a no-recipe page, Find a photo on recipes, Fill in missing on the Admin page, emoji thumbnails, Export/Import moved to Admin, menu 'Sources' with links and the sites recipes come from
 - Classifier blocked `wrangler deploy` this time (no explicit ask in the message): Piers deploys the Worker after merging
 - Email mocks shown locally; access-request notifications need a channel choice from Piers (Apps Script email, ntfy push, or Cloudflare Email Routing)

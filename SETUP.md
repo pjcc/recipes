@@ -18,7 +18,7 @@ About 20 minutes, all clicks except one `wrangler deploy`. Do the steps in order
 1. In [`worker/wrangler.toml`](worker/wrangler.toml) set `FIREBASE_PROJECT_ID` to your project ID
 2. In a terminal:
    ```
-   cd C:\dev\recipe_collator\worker
+   cd C:\dev\recipes\worker
    npx wrangler deploy
    ```
    If it says 'Failed to automatically retrieve account IDs', uncomment `account_id` in `wrangler.toml` and paste the 32-character ID from any `dash.cloudflare.com/<id>/...` URL
@@ -35,7 +35,7 @@ The Worker holds no secrets. It only answers signed-in users whose email is in `
 ## 4. First sign-in and the starter recipes
 
 1. Open <https://piers.qa/recipes/>, **Sign in with Google**
-2. Tap your initial (top right) > **Admin** > Backup > **Import recipes (JSON)** > choose `C:\dev\recipe_collator\data\seed.json`. That file stays on your machine (it is gitignored, because it holds text copied from recipe sites)
+2. Tap your initial (top right) > **Admin** > Backup > **Import recipes (JSON)** > choose `C:\dev\recipes\data\seed.json`. That file stays on your machine (it is gitignored, because it holds text copied from recipe sites)
 3. Import never overwrites: running it again skips recipes that already exist, so notes and ratings are safe
 
 ## Later
