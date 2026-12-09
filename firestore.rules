@@ -92,7 +92,10 @@ service cloud.firestore {
         && str(request.resource.data.get('name', ''), 80)
         && request.resource.data.addedBy == email()
         && request.resource.data.addedAt == request.time;
-      allow update: if false;
+      // Admins can change a person's name and nothing else (the admin flag stays console-only)
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && str(request.resource.data.get('name', ''), 80);
       // Nobody removes themselves, so an admin cannot lock themselves out
       allow delete: if isAdmin() && who != email();
     }

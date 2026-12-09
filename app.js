@@ -143,6 +143,16 @@ async function firebaseStore() {
       if (state.people.requests.some((r) => r.id === email)) b.delete(F.doc(db, 'requests', email));
       await b.commit();
     },
+    // A new name is an update. A new email is a new allowed doc (the email is its
+    // id) plus deleting the old one, in one batch so nobody is briefly locked out
+    async updatePerson(email, newEmail, name) {
+      name = String(name || '').slice(0, 80);
+      if (newEmail === email) return F.updateDoc(F.doc(db, 'allowed', email), { name });
+      const b = F.writeBatch(db);
+      this._allow(b, newEmail, name);
+      b.delete(F.doc(db, 'allowed', email));
+      await b.commit();
+    },
     async block(email, name) {
       const b = F.writeBatch(db);
       const me = state.user.email.toLowerCase();
@@ -207,7 +217,7 @@ function demoStore() {
     async sendLink() {}, async sendInvite() {}, linkPending() { return false; }, async finishLink() {},
     async myRequest() { return null; }, async requestAccess() {},
     watchPeople(cb) { cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [] }); },
-    async addPerson() {}, async block() {}, async removePerson() {}, async unblock() {},
+    async addPerson() {}, async updatePerson() {}, async block() {}, async removePerson() {}, async unblock() {},
     async subscribe(cb) {
       listener = cb;
       if (!data) {
@@ -1264,6 +1274,40 @@ function armedButton(label, run) {
 
 // Invites sent this session, so a list refresh keeps showing 'Invite sent'
 const invited = new Set();
+// Edit turns the row into a small form. Your own email and an admin's stay fixed:
+// a new email is a new allowed doc, and the admin flag is set only in the console
+function editPersonButton(a, me) {
+  return h('button', { type: 'button', class: 'btn', text: 'Edit', onclick: (e) => {
+    const li = e.currentTarget.closest('.person');
+    const fixed = a.id === me || a.admin === true;
+    const email = h('input', { type: 'email', value: a.id, autocomplete: 'off', inputmode: 'email', disabled: fixed, 'aria-label': 'Email' });
+    const name = h('input', { type: 'text', value: a.name || '', maxlength: 80, autocomplete: 'off', placeholder: 'Name', 'aria-label': 'Name' });
+    const err = h('p', { class: 'field-error', role: 'alert' });
+    const form = h('form', { class: 'add-person edit-person', novalidate: true, onsubmit: async (ev) => {
+      ev.preventDefault();
+      err.textContent = '';
+      const em = email.value.trim().toLowerCase();
+      if (!EMAIL_RE.test(em)) { err.textContent = 'Enter a full email address.'; return; }
+      if (em !== a.id && state.people.allowed.some((x) => x.id === em)) { err.textContent = 'That address already has access.'; return; }
+      const save = form.querySelector('[type=submit]'); save.disabled = true;
+      try {
+        await store.updatePerson(a.id, em, name.value.trim());
+        toast(em === a.id ? 'Saved' : `Moved access to ${em}`);
+        renderPeople();
+      } catch (x) {
+        err.textContent = x && x.code === 'permission-denied' ? 'Not saved: the database rules need publishing (see SETUP).' : `Not saved (${(x && x.code) || 'check your connection'}).`;
+        save.disabled = false;
+      }
+    } },
+    email, name,
+    h('div', { class: 'person-actions' },
+      h('button', { type: 'submit', class: 'btn btn-primary', text: 'Save' }),
+      h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: renderPeople })));
+    li.replaceChildren(form, err);
+    name.focus();
+  } });
+}
+
 function inviteButton(email) {
   const b = h('button', { type: 'button', class: 'btn', text: invited.has(email) ? 'Invite sent' : 'Invite', disabled: invited.has(email),
     title: 'Email them a sign-in link', onclick: async () => {
@@ -1448,7 +1492,7 @@ function renderPeople() {
   $('#ap-allowed-h').textContent = `Has access (${allowed.length})`;
   $('#ap-allowed').replaceChildren(...sorted.map((a) => row(a.id, a.name,
     a.addedBy ? `added by ${a.addedBy === me ? 'you' : a.addedBy}${a.addedAt ? ` on ${when(a.addedAt)}` : ''}` : '',
-    a.id === me ? [] : [inviteButton(a.id), armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))],
+    [editPersonButton(a, me), ...(a.id === me ? [] : [inviteButton(a.id), armedButton('Remove', () => store.removePerson(a.id)), armedButton('Block', () => store.block(a.id, a.name))])],
     a.id === me ? 'You' : a.admin === true ? 'Admin' : '')));
 
   $('#ap-blocked-s').hidden = !blocked.length;
