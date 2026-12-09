@@ -252,7 +252,8 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip-icon:hover { color: var(--ink); }
 #status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
 #tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
-.ing-scroll { max-block-size: 60vh; overflow-y: auto; margin-block-end: 1rem; }
+/* Room between the rows and the scrollbar */
+.ing-scroll { max-block-size: 60vh; overflow-y: auto; margin-block-end: 1rem; padding-inline-end: .9rem; scrollbar-gutter: stable; }
 .ing-list { list-style: none; margin: 0; padding: 0; }
 .ing-sub { margin: 0 0 .25rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .ing-list + .ing-sub, .hint + .ing-sub { margin-block-start: 1.25rem; }
