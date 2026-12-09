@@ -201,8 +201,7 @@ body[data-state=app] .shell { display: block; }
 
 /* Views inside panes */
 .view { display: none; }
-body[data-pane1=list] .view-list,
-body[data-pane1=find] .view-find,
+.view-list,
 body[data-pane2=none] .view-empty,
 body[data-pane2=detail] .view-detail,
 body[data-pane2=form] .view-form,
@@ -213,11 +212,18 @@ body[data-pane2=admin] .view-admin { display: block; }
 
 /* ---------- List toolbar ---------- */
 .toolbar { padding: 1rem 1rem .25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-.pane-title { font: 1.5rem/1.2 var(--serif); }
 .hint { margin: 0; color: var(--muted); font-size: .9rem; }
-.search { position: relative; display: block; }
-.search svg { position: absolute; inset-inline-start: .75rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 20px; block-size: 20px; color: var(--muted); pointer-events: none; }
-.search input { padding-inline-start: 2.5rem; border-radius: 999px; min-block-size: 44px; }
+/* The one search field: chips and text share it, with a search icon in front */
+.find-box { min-block-size: 46px; padding-inline-start: .7rem; }
+.find-icon { inline-size: 20px; block-size: 20px; fill: var(--muted); flex: none; }
+.find-box .options { max-block-size: min(22rem, 50vh); }
+/* Filters: always shown on wide screens, behind the Filter button on phones */
+.filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.filter-toggle { min-block-size: 36px; margin-inline-start: auto; }
+@media (width < 60rem) { .filters:not(.open) { display: none; } }
+@media (width >= 60rem) { .count-row .filter-toggle { display: none; } } /* beats .chip's display, which comes later */
+.bulk-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.bulk-links[hidden] { display: none; }
 
 .chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding-block: 2px; min-inline-size: 0; }
 @media (hover: hover) and (pointer: fine) { .chips { flex-wrap: wrap; overflow: visible; } }
@@ -235,8 +241,6 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip-icon { padding-inline: .6rem; color: var(--muted); }
 .chip-icon svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
 .chip-icon:hover { color: var(--ink); }
-/* Finder's common ingredients wrap on touch too, so all of them show */
-#find-quick { flex-wrap: wrap; overflow: visible; }
 #status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
 #tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
 .ing-list { list-style: none; margin: 0; padding: 0; max-block-size: 55vh; overflow-y: auto; }
@@ -507,7 +511,7 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 }
 
 /* What can I make? - paste a list */
-.bulk { margin-block: .5rem .75rem; }
+.bulk { margin-block: -.25rem 0; }
 .bulk-box { display: grid; gap: .4rem; }
 /* Same line box as the Paste a list button it replaces, so nothing jumps */
 /* min-block-size and centring match the button's touch target (44px on phones) */

@@ -50,8 +50,7 @@ const state = {
   sort: localStorage.getItem('sort') || 'az',
   units: localStorage.getItem('units') || 'as',
   findTags: [],
-  route: { name: 'list' },
-  pane1: 'find',
+  route: { name: 'home' },
   admin: false,
   people: { allowed: [], requests: [] },
 };
@@ -180,7 +179,7 @@ async function firebaseStore() {
       // A listener that errors (rules not published yet, connection refused) stops
       // for good, so watch again after a pause rather than wait for a reload
       const watchAdded = () => F.onSnapshot(F.doc(db, 'meta', 'ingredients'),
-        (d) => { state.added = (d.exists() && d.data().items) || []; renderFind(); },
+        (d) => { state.added = (d.exists() && d.data().items) || []; renderList(); },
         () => setTimeout(watchAdded, 30000));
       watchAdded();
     },
@@ -250,8 +249,8 @@ function demoStore() {
     async remove(id) { delete data.recipes[id]; save(); },
     async importMany(items) { for (const { id, data: d } of items) data.recipes[id] = { id, ...d, updatedAt: Date.now() }; save(); },
     async saveCategories(items) { data.categories = items; state.categories = items; save(); categoriesChanged(); },
-    async addIngredients(names) { data.ingredients = [...(data.ingredients || []), ...names]; state.added = data.ingredients; save(); renderFind(); },
-    async removeIngredient(name) { data.ingredients = (data.ingredients || []).filter((n) => n !== name); state.added = data.ingredients; save(); renderFind(); },
+    async addIngredients(names) { data.ingredients = [...(data.ingredients || []), ...names]; state.added = data.ingredients; save(); renderList(); },
+    async removeIngredient(name) { data.ingredients = (data.ingredients || []).filter((n) => n !== name); state.added = data.ingredients; save(); renderList(); },
     async renameCategory(from, to) { for (const r of Object.values(data.recipes)) if ((r.category || 'Other') === from) r.category = to; save(); },
     async idToken() { return ''; },
   };
@@ -393,7 +392,6 @@ function onRecipes(list) {
   state.byId = new Map(state.recipes.map((r) => [r.id, r]));
   renderCats();
   renderList();
-  renderFind();
   if (state.route.name === 'detail') patchDetail();
   if (state.route.name === 'admin') { renderAdminStats(); renderFill(); }
   renderInspiration();
@@ -406,10 +404,10 @@ function parseHash() {
   if (p[0] === 'r' && p[1]) return { name: 'detail', id: decode(p[1]) };
   if (p[0] === 'edit' && p[1]) return { name: 'form', id: decode(p[1]) };
   if (p[0] === 'add') return { name: 'form' };
-  if (p[0] === 'list') return { name: 'list' };
   if (p[0] === 'admin') return { name: 'admin' };
-  // Home is the finder, shown as 'Recipes'; '#/find' is its old address
-  return { name: 'find' };
+  // One home page; '#/list' and '#/find' were the two it replaced
+  if (p[0] === 'list' || p[0] === 'find') return { name: 'home', old: true };
+  return { name: 'home' };
 }
 
 let lastHash = '';
@@ -419,15 +417,13 @@ function route() {
   releaseWake();
   const prev = state.route;
   const r = parseHash();
-  if (r.name === 'admin' && !state.admin) { location.replace('#/'); return; }
+  if ((r.name === 'admin' && !state.admin) || r.old) { location.replace('#/'); return; }
   state.route = r;
-  if (r.name === 'list' || r.name === 'find') state.pane1 = r.name;
-  body.dataset.pane1 = state.pane1;
   body.dataset.pane2 = r.name === 'detail' ? 'detail' : r.name === 'form' ? 'form' : r.name === 'admin' ? 'admin' : 'none';
   if (r.name === 'admin') { $('#menu').close(); renderAdmin(); }
   for (const a of document.querySelectorAll('.tabs a')) {
     const tab = a.dataset.tab;
-    const current = tab === 'add' ? r.name === 'form' && !r.id : (r.name === 'list' || r.name === 'find') ? tab === r.name : tab === state.pane1 && r.name === 'detail';
+    const current = tab === 'add' ? r.name === 'form' && !r.id : r.name === 'home' || r.name === 'detail';
     if (current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   if (r.name === 'detail') renderDetail(r.id);
@@ -443,7 +439,7 @@ function route() {
 addEventListener('hashchange', route);
 
 function goBack() {
-  if (history.length > 1 && lastHash) history.back(); else location.hash = state.pane1 === 'list' ? '#/list' : '#/';
+  if (history.length > 1 && lastHash) history.back(); else location.hash = '#/';
 }
 
 // ---------- List view ----------
@@ -617,8 +613,8 @@ function ingredientList() {
         : armedButton('Delete', async () => {
           const before = state.added;
           state.added = before.filter((n) => n !== name);
-          renderFind();
-          try { await store.removeIngredient(name); } catch (e) { state.added = before; renderFind(); throw e; }
+          renderList();
+          try { await store.removeIngredient(name); } catch (e) { state.added = before; renderList(); throw e; }
           toast(`Deleted \u2018${name}\u2019`);
         }));
   });
@@ -662,11 +658,20 @@ function filteredList() {
   return list;
 }
 
+// The one recipe list. Text, tag and status narrow it; chosen ingredients
+// then split it into recipes using all of them and those using some
 function renderList() {
   applyCatColours();
+  if ($('#ing-dlg').open) ingredientList();
   const list = filteredList();
-  $('#list-count').textContent = `${list.length} of ${state.recipes.length} recipes`;
+  const chosen = state.findTags;
   const ul = $('#list');
+  $('#sort').closest('.sort').hidden = chosen.length > 0; // ranked by matches instead
+  $('#find-input').placeholder = chosen.length ? 'Add another' : 'Search, or add what you have';
+  const nf = (state.cat ? 1 : 0) + (state.status ? 1 : 0);
+  $('#filter-toggle').replaceChildren('Filter', nf ? h('span', { class: 'n', text: String(nf) }) : '');
+  if (chosen.length) { renderRanked(list, chosen); markCurrentCard(); return; }
+  $('#list-count').textContent = `${list.length} of ${state.recipes.length} recipes`;
   if (!list.length) {
     ul.replaceChildren(h('li', { class: 'empty' },
       state.recipes.length ? h('p', { text: 'Nothing matches. Clear a filter or try another word.' }) : h('p', { text: 'The recipe box is empty. Import the starter recipes from the account menu, or add one.' }),
@@ -677,13 +682,42 @@ function renderList() {
   markCurrentCard();
 }
 
+function renderRanked(list, chosen) {
+  const ul = $('#list');
+  const results = list.map((r) => {
+    const hits = chosen.filter((t) => recipeUses(r, t));
+    const needs = (r.tags || []).filter((t) => !chosen.some((c) => recipeUses({ tags: [t] }, c)));
+    return { r, hits, needs };
+  }).filter((x) => x.hits.length)
+    .sort((a, b) => b.hits.length - a.hits.length || a.needs.length - b.needs.length || (b.r.rating || 0) - (a.r.rating || 0));
+  const all = results.filter((x) => x.hits.length === chosen.length);
+  const some = results.filter((x) => x.hits.length < chosen.length);
+  const uses = (n, what) => `${n} ${n === 1 ? 'recipe uses' : 'recipes use'} ${what}`;
+  const findCard = ({ r, hits, needs }) => card(r, h('span', {},
+    // The chosen ingredients this recipe uses, by name
+    h('span', { class: 'match', text: hits.join(', ') }),
+    needs.length ? ` \u00b7 also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '\u2026' : ''}` : ''));
+  $('#list-count').textContent = chosen.length === 1 ? uses(all.length, 'it')
+    : all.length ? uses(all.length, 'all of these') : 'No recipe uses all of these';
+  const narrowed = state.q.trim() || state.cat || state.status;
+  ul.replaceChildren(
+    ...all.map(findCard),
+    ...(some.length ? [h('li', { class: 'find-sub' }, h('p', { class: 'count', text: uses(some.length, 'some of these') })), ...some.map(findCard)] : []),
+    ...(results.length ? [] : [h('li', { class: 'empty' }, h('p', { text: narrowed ? 'Nothing matches. Clear a filter or the search.' : 'No recipe uses that yet.' }))]));
+}
+
 function markCurrentCard() {
   for (const a of document.querySelectorAll('.card[aria-current]')) a.removeAttribute('aria-current');
   if (state.route.name === 'detail') for (const a of document.querySelectorAll(`.card[data-id="${CSS.escape(state.route.id)}"]`)) a.setAttribute('aria-current', 'true');
 }
 
 let qTimer;
-$('#q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value; renderList(); }, 120); });
+$('#find-input').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value; renderList(); }, 120); });
+// Filters fold away on phones behind one button
+$('#filter-toggle').addEventListener('click', (e) => {
+  const open = $('#filters').classList.toggle('open');
+  e.currentTarget.setAttribute('aria-expanded', String(open));
+});
 $('#status-chips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-status]');
   if (!b) return;
@@ -697,7 +731,9 @@ $('#sort').value = state.sort;
 $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; localStorage.setItem('sort', state.sort); renderList(); });
 
 // ---------- Ingredient combobox (shared by finder and form) ----------
-function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false, split = null }) {
+// browse: what to list when the box is focused but empty. preferText: words
+// that should stay a search on Enter (recipe names) rather than become a chip
+function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = true, closeOnPick = false, split = null, browse = null, preferText = null }) {
   let active = -1, items = [];
   const close = () => { optionsEl.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
   const commit = (raw) => {
@@ -710,8 +746,9 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
       if (cur.length + added.length >= LIMITS.tags) break;
       if (![...cur, ...added].some((t) => t.toLowerCase() === name.toLowerCase())) added.push(name);
     }
-    if (added.length) { set([...cur, ...added]); rememberIngredients(added); }
+    // Cleared first, so a search reading the box sees it empty
     input.value = '';
+    if (added.length) { set([...cur, ...added]); rememberIngredients(added); }
     renderTags();
     if (!closeOnPick) { open(); return; }
     // Finder: close the list so the results show at once. On touch, drop the
@@ -735,7 +772,7 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
   const open = () => {
     const q = input.value.trim();
     if (!q && document.activeElement !== input) { close(); return; }
-    items = suggest(q, state.recipes, get(), 8, state.added);
+    items = !q && browse ? browse() : suggest(q, state.recipes, get(), 8, state.added);
     const typedNew = placeholderNew && q && !items.some((s) => s.name.toLowerCase() === q.toLowerCase());
     const opts = items.map((s, i) => h('li', { role: 'option', id: `${optionsEl.id}-${i}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); commit(s.name); } },
       h('span', {}, s.name, s.also ? h('span', { class: 'opt-also', text: ` (${s.also})` }) : null),
@@ -753,6 +790,10 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
     // Enter takes the best suggestion; reaching 'Add "x"' needs the arrow keys or a tap
     active = q && items.length && items[0].name !== q ? 0 : -1;
     if (q && items.length && items[0].name.toLowerCase() === q.toLowerCase()) active = 0;
+    // An exact ingredient name some recipe uses ('feta') still becomes a chip on
+    // Enter; 'pesto' (in names, but no recipe lists it) stays a search
+    const exact = items.length && items[0].used > 0 && items[0].name.toLowerCase() === q.toLowerCase();
+    if (preferText && q && !exact && preferText(q)) active = -1;
     highlight();
   };
   input.addEventListener('input', open);
@@ -776,6 +817,12 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
     } else if (e.key === 'Enter' || (e.key === ',' && input.value.trim())) {
       if (!input.value.trim() && active < 0) return;
       e.preventDefault();
+      // With nothing highlighted, Enter keeps the words as a search
+      if (e.key === 'Enter' && active < 0 && preferText) {
+        close();
+        if (matchMedia('(pointer: coarse)').matches) { input.blur(); afterPick(); }
+        return;
+      }
       commit(active >= 0 ? items[active].name : input.value);
     } else if (e.key === 'Escape') {
       if (!optionsEl.hidden) { e.preventDefault(); close(); }
@@ -799,22 +846,36 @@ function rememberIngredients(names) {
   if (!fresh.length || room <= 0) return;
   const saving = fresh.slice(0, room);
   state.added = [...state.added, ...saving];
-  renderFind();
+  renderList();
   store.addIngredients(saving).catch((e) => {
     state.added = state.added.filter((n) => !saving.includes(n));
-    renderFind();
+    renderList();
     if (addedWarned) return;
     addedWarned = true;
     toast(e && e.code === 'permission-denied' ? 'Ingredients typed in cannot be saved for everyone yet: the database rules need publishing (see SETUP)' : 'Could not save that ingredient for everyone');
   });
 }
 
-// ---------- Finder ----------
+// ---------- Search and ingredient finder (one field) ----------
+// Focused but empty, the box lists the most used ingredients, then everyone's
+// typed-in ones even when unused
+function browseIngredients() {
+  const key = (n) => n.toLowerCase();
+  const chosen = new Set(state.findTags.map(key));
+  const top = topTags(state.recipes, 14);
+  const seen = new Set(top.map((t) => key(t.name)));
+  const hand = state.added.filter((n) => !seen.has(key(n)) && seen.add(key(n))).map((n) => ({ name: n, used: usageCount(state.recipes, n), added: true }));
+  return [...top, ...hand].filter((t) => !chosen.has(key(t.name)));
+}
+// A word in some recipe's name ('pesto', 'bolog') stays a search on Enter
+const inRecipeName = (q) => { const k = q.trim().toLowerCase(); return k.length > 1 && state.recipes.some((r) => r.name.toLowerCase().includes(k)); };
 const finder = tagInput({
   root: $('[data-combobox=find]'), input: $('#find-input'), listEl: $('#find-tags'), optionsEl: $('#find-options'),
-  get: () => state.findTags, set: (v) => { state.findTags = v; renderFind(); }, placeholderNew: true, closeOnPick: true, split: bulkTerms,
+  get: () => state.findTags, set: (v) => { state.findTags = v; state.q = $('#find-input').value; renderList(); },
+  placeholderNew: true, closeOnPick: true, split: bulkTerms, browse: browseIngredients, preferText: inRecipeName,
 });
-function afterPick() { $('#find-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function afterPick() { $('#list-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+$('#ing-edit').addEventListener('click', ingredientList);
 
 // Paste a list: split on commas, semicolons and new lines, strip amounts and
 // prep words ('200g pasta' -> 'Pasta'), use the usual name for known
@@ -833,7 +894,7 @@ function bulkTerms(text) {
 function bulkOpen(open) {
   $('#bulk-box').hidden = !open;
   $('#bulk-toggle').setAttribute('aria-expanded', String(open));
-  $('#bulk-toggle').hidden = open;
+  $('#bulk-links').hidden = open;
   if (open) { $('#bulk-msg').textContent = ''; $('#bulk-text').focus(); }
 }
 $('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
@@ -847,7 +908,7 @@ $('#bulk-add').addEventListener('click', () => {
   state.findTags = [...state.findTags, ...fresh.slice(0, room)];
   rememberIngredients(fresh.slice(0, room));
   finder.renderTags();
-  renderFind();
+  renderList();
   const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
   $('#bulk-text').value = '';
   bulkOpen(false);
@@ -855,49 +916,6 @@ $('#bulk-add').addEventListener('click', () => {
   toast(`Added ${Math.min(fresh.length, room)} ingredient${Math.min(fresh.length, room) === 1 ? '' : 's'}` +
     (skipped ? `, ${skipped} already there` : '') + (over ? `, ${over} over the limit of ${LIMITS.tags}` : ''));
 });
-
-function renderFind() {
-  // Most used first, then everyone's hand-typed ingredients, even unused ones
-  const key = (n) => n.toLowerCase();
-  const top = topTags(state.recipes, 14);
-  const seen = new Set(top.map((t) => key(t.name)));
-  const hand = state.added.filter((n) => !seen.has(key(n)) && seen.add(key(n))).map((n) => ({ name: n, used: usageCount(state.recipes, n) }));
-  const quick = [...top, ...hand].filter((t) => !state.findTags.some((x) => key(x) === key(t.name)));
-  $('#find-quick').replaceChildren(...quick.map((t) => h('button', {
-    type: 'button', class: 'chip', onclick: () => { state.findTags = [...state.findTags, t.name]; finder.renderTags(); renderFind(); },
-  }, t.name, t.used ? h('span', { class: 'n', text: String(t.used) }) : null)),
-    h('span', { class: 'chip-tools' },
-      h('button', { type: 'button', class: 'chip chip-icon', 'aria-label': 'Edit typed-in ingredients', title: 'Edit typed-in ingredients', onclick: ingredientList }, icon('edit'))));
-  if ($('#ing-dlg').open) ingredientList();
-  const chosen = state.findTags;
-  const ul = $('#find-list');
-  if (!chosen.length) {
-    $('#find-count').textContent = '';
-    ul.replaceChildren();
-    return;
-  }
-  const results = state.recipes.map((r) => {
-    const hits = chosen.filter((t) => recipeUses(r, t));
-    const needs = (r.tags || []).filter((t) => !chosen.some((c) => recipeUses({ tags: [t] }, c)));
-    return { r, hits, needs };
-  }).filter((x) => x.hits.length)
-    .sort((a, b) => b.hits.length - a.hits.length || a.needs.length - b.needs.length || (b.r.rating || 0) - (a.r.rating || 0));
-  // Two groups: recipes using everything chosen, then those using some of it
-  const all = results.filter((x) => x.hits.length === chosen.length);
-  const some = results.filter((x) => x.hits.length < chosen.length);
-  const uses = (n, what) => `${n} ${n === 1 ? 'recipe uses' : 'recipes use'} ${what}`;
-  const findCard = ({ r, hits, needs }) => card(r, h('span', {},
-    // The chosen ingredients this recipe uses, by name
-    h('span', { class: 'match', text: hits.join(', ') }),
-    needs.length ? ` · also needs ${needs.slice(0, 3).join(', ')}${needs.length > 3 ? '…' : ''}` : ''));
-  $('#find-count').textContent = chosen.length === 1 ? uses(all.length, 'it')
-    : all.length ? uses(all.length, 'all of these') : 'No recipe uses all of these';
-  ul.replaceChildren(
-    ...all.map(findCard),
-    ...(some.length ? [h('li', { class: 'find-sub' }, h('p', { class: 'count', text: uses(some.length, 'some of these') })), ...some.map(findCard)] : []),
-    ...(results.length ? [] : [h('li', { class: 'empty' }, h('p', { text: 'No recipe uses that yet.' }))]));
-  markCurrentCard();
-}
 
 // ---------- Detail ----------
 let notesTimer = null, notesPending = null, wakeLock = null;
@@ -1163,7 +1181,7 @@ function confirmDelete(r) {
     const { id, createdAt, updatedAt, updatedBy, ...data } = r;
     try {
       await store.remove(id);
-      location.hash = state.pane1 === 'list' ? '#/list' : '#/';
+      location.hash = '#/';
       toast(`Deleted "${r.name}"`, { label: 'Undo', run: () => store.create(id, cleanRecipe(data)).then(() => toast('Restored')).catch(saveFailed) });
     } catch (e) { saveFailed(e); }
   }, { once: true });

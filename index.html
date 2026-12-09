@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
-<body data-state="boot" data-pane1="find" data-pane2="none">
+<body data-state="boot" data-pane2="none">
 
   <!-- Signed-out and waiting states -->
   <div class="gate" id="gate">
@@ -71,8 +71,7 @@
     <header class="topbar">
       <a class="brand" href="#/">Recipes</a>
       <nav class="tabs" aria-label="Main">
-        <a href="#/" data-tab="find"><svg aria-hidden="true"><use href="icons/sprite.svg#book"/></svg><span>Recipes</span></a>
-        <a href="#/list" data-tab="list"><svg aria-hidden="true"><use href="icons/sprite.svg#list"/></svg><span>List</span></a>
+        <a href="#/" data-tab="home"><svg aria-hidden="true"><use href="icons/sprite.svg#book"/></svg><span>Recipes</span></a>
         <a href="#/add" data-tab="add"><svg aria-hidden="true"><use href="icons/sprite.svg#plus"/></svg><span>Add</span></a>
       </nav>
       <button type="button" class="suggest-btn" id="suggest-btn" aria-haspopup="dialog"><svg aria-hidden="true"><use href="icons/sprite.svg#message"/></svg><span>Suggest</span></button>
@@ -80,47 +79,22 @@
     </header>
 
     <main class="panes">
-      <!-- Pane 1: list or ingredient finder -->
+      <!-- Pane 1: the recipe list, searched or ranked by ingredients -->
       <section class="pane pane1" id="pane1" aria-label="Recipe list">
         <div class="view view-list">
           <div class="toolbar">
-            <label class="search">
-              <svg aria-hidden="true"><use href="icons/sprite.svg#search"/></svg>
-              <span class="visually-hidden">Search recipes</span>
-              <input type="search" id="q" placeholder="Search recipes or ingredients" autocomplete="off" enterkeyhint="search">
-            </label>
-            <div class="chips" id="cat-chips" role="group" aria-label="Category"></div>
-            <div class="chips" role="group" aria-label="Status" id="status-chips">
-              <button type="button" class="chip" data-status="" aria-pressed="true">All</button>
-              <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
-              <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
-            </div>
-          </div>
-          <div class="count-row">
-            <p class="count" id="list-count" aria-live="polite"></p>
-            <label class="sort"><span class="visually-hidden">Sort</span>
-              <select id="sort">
-                <option value="az">A to Z</option>
-                <option value="added">Added</option>
-                <option value="recent">Changed</option>
-                <option value="rating">Rated</option>
-              </select>
-            </label>
-          </div>
-          <ul class="cards" id="list"></ul>
-        </div>
-
-        <div class="view view-find">
-          <div class="toolbar">
-            <h2 class="pane-title">Recipes</h2>
-            <p class="hint">Add what you have.</p>
-            <div class="tag-input" data-combobox="find">
+            <!-- One field: typing searches; picking an ingredient adds it as a chip and ranks recipes by what they use -->
+            <div class="tag-input find-box" data-combobox="find">
+              <svg class="find-icon" aria-hidden="true"><use href="icons/sprite.svg#search"/></svg>
               <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
-              <input type="text" id="find-input" placeholder="Add an ingredient" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="done">
+              <input type="text" id="find-input" placeholder="Search, or add what you have" aria-label="Search recipes, or add ingredients you have" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="search">
               <ul class="options" id="find-options" role="listbox" aria-label="Ingredient suggestions" hidden></ul>
             </div>
             <div class="bulk">
-              <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
+              <div class="bulk-links" id="bulk-links">
+                <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
+                <button type="button" class="link-btn" id="ing-edit" aria-haspopup="dialog">Edit typed-in ingredients</button>
+              </div>
               <div class="bulk-box" id="bulk-box" hidden>
                 <label class="label" for="bulk-text">Paste ingredients, separated by commas or new lines</label>
                 <textarea id="bulk-text" rows="4" placeholder="chickpeas, feta, 2 lemons&#10;spinach&#10;200g pasta"></textarea>
@@ -131,10 +105,29 @@
                 </div>
               </div>
             </div>
-            <div class="chips" id="find-quick" role="group" aria-label="Most used ingredients"></div>
+            <!-- Behind the Filter button on phones; always shown on wide screens -->
+            <div class="filters" id="filters">
+              <div class="chips" id="cat-chips" role="group" aria-label="Tag"></div>
+              <div class="chips" role="group" aria-label="Status" id="status-chips">
+                <button type="button" class="chip" data-status="" aria-pressed="true">All</button>
+                <button type="button" class="chip" data-status="cooked" aria-pressed="false">Cooked</button>
+                <button type="button" class="chip" data-status="again" aria-pressed="false">Make again</button>
+              </div>
+            </div>
           </div>
-          <p class="count" id="find-count" aria-live="polite"></p>
-          <ul class="cards" id="find-list"></ul>
+          <div class="count-row">
+            <p class="count" id="list-count" aria-live="polite"></p>
+            <button type="button" class="chip filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="filters">Filter</button>
+            <label class="sort"><span class="visually-hidden">Sort</span>
+              <select id="sort">
+                <option value="az">A to Z</option>
+                <option value="added">Added</option>
+                <option value="recent">Changed</option>
+                <option value="rating">Rated</option>
+              </select>
+            </label>
+          </div>
+          <ul class="cards" id="list"></ul>
         </div>
       </section>
 

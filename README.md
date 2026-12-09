@@ -2,8 +2,7 @@
 
 The household recipe box, at <https://piers.qa/recipes/>. Mobile first, works offline, installable to the home screen.
 
-- **Recipes** (the home screen) - pick what is in the fridge; recipes using all of it come first, then those using some, with what else they need. Ingredients anyone types in are shared, and unused ones can be deleted from the pencil
-- **List**: browse and search every recipe by name or ingredient, filter by where it came from, whether it has been cooked, and 'make again'
+- **Recipes** (the home screen): every recipe in one list. Type to search by name or ingredient, or pick what is in the fridge: recipes using all of it come first, then those using some, with what else they need. Filter by tag, whether it has been cooked, and 'make again'. Ingredients anyone types in are shared, and unused ones can be deleted from 'Edit typed-in ingredients'
 - **Tags** (where a recipe came from, or any grouping you like): add one with +, rename or recolour with the pencil (20 colours, or any hex code). Renaming moves every recipe with it
 - **Add a recipe** from a link (keeps the ingredients and steps, drops the life story) or by hand. Blog posts with no recipe markup still work when they use an 'Ingredients' list and a 'Method' or 'Directions' heading
 - **Photos**: a recipe's photo comes from its page; failing that, an openly licensed photo is found by name (Openverse, searched from the browser) and credited under the title; failing that, the card shows an emoji for the dish or its main ingredient
