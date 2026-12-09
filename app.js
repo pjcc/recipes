@@ -1205,38 +1205,35 @@ function renderAdmin() {
 
   const checkOut = h('span', { class: 'check-result', role: 'status' });
 
+  // Three cards: people, the recipes themselves, and the services behind them
+  const sub = (text, id) => h('h3', { class: 'admin-sub', text, id });
   $('#admin-view').replaceChildren(h('div', { class: 'admin' },
     h('div', { class: 'd-top' }, backBtn()),
     h('h1', { text: 'Admin' }),
     h('section', { class: 'admin-section' },
-      h('h2', { text: 'Add someone' }),
-      h('p', { class: 'hint', text: 'Google accounts can use \u2018Sign in with Google\u2019. Any other address uses \u2018Get a sign-in link by email\u2019, or press Invite to email them one. The free Firebase plan sends at most 5 sign-in emails a day, shared by everyone, invites included.' }),
-      addForm, err),
-    h('section', { class: 'admin-section' }, h('h2', { id: 'ap-pending-h' }), h('ul', { class: 'people', id: 'ap-pending' })),
-    h('section', { class: 'admin-section' }, h('h2', { id: 'ap-allowed-h' }), h('ul', { class: 'people', id: 'ap-allowed' })),
-    h('section', { class: 'admin-section', id: 'ap-blocked-s' }, h('h2', { id: 'ap-blocked-h' }),
-      h('p', { class: 'hint', text: 'Blocked people cannot sign in or ask again until you unblock them.' }), h('ul', { class: 'people', id: 'ap-blocked' })),
+      h('h2', { text: 'People' }),
+      h('div', { class: 'admin-group waiting', id: 'ap-pending-s', hidden: true }, sub('', 'ap-pending-h'), h('ul', { class: 'people', id: 'ap-pending' })),
+      h('div', { class: 'admin-group' }, sub('', 'ap-allowed-h'), h('ul', { class: 'people', id: 'ap-allowed' })),
+      h('details', { class: 'admin-group admin-more', id: 'ap-blocked-s', hidden: true },
+        h('summary', { id: 'ap-blocked-h' }),
+        h('p', { class: 'hint', text: 'They cannot sign in or ask again until you unblock them.' }), h('ul', { class: 'people', id: 'ap-blocked' })),
+      h('div', { class: 'admin-group' }, sub('Add someone'), addForm, err,
+        h('p', { class: 'hint', text: 'Google accounts sign in with Google; anyone else gets a link by email, or press Invite to send one. The free plan sends 5 sign-in emails a day in all.' }))),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Recipe box' }),
-      h('div', { class: 'stats', id: 'ap-stats' })),
-    h('section', { class: 'admin-section' },
-      h('h2', { text: 'Fill in missing' }),
-      h('p', { class: 'hint', id: 'fill-counts' }),
-      h('div', { class: 'link-list' },
-        h('button', { type: 'button', class: 'btn btn-primary', id: 'fill-btn', onclick: toggleFillAll }),
-        h('span', { class: 'check-result', id: 'fill-status', role: 'status' })),
-      h('details', { class: 'fill-failed', id: 'fill-failed', hidden: true }, h('summary', { id: 'fill-failed-sum' }), h('ul', { id: 'fill-failed-list' }))),
-    h('section', { class: 'admin-section' },
-      h('h2', { text: 'Backup' }),
-      h('p', { class: 'hint', text: 'Download every recipe, with notes and ratings, as one file. Importing a file only adds recipes that are not here yet, so it never overwrites anything.' }),
-      h('div', { class: 'link-list' },
-        h('button', { type: 'button', class: 'btn', text: 'Export backup (JSON)', onclick: exportBackup }),
-        h('label', { class: 'btn file-btn' }, 'Import recipes (JSON)',
-          h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); } })))),
-    h('section', { class: 'admin-section' },
-      h('h2', { text: 'Recipe fetcher' }),
-      h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019. Each person can fetch 20 pages a minute.' }),
-      h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check it works', onclick: () => checkFetcher(checkOut) }), checkOut)),
+      h('div', { class: 'stats', id: 'ap-stats' }),
+      h('div', { class: 'admin-group' }, sub('Fill in missing'),
+        h('p', { class: 'hint', id: 'fill-counts' }),
+        h('div', { class: 'link-list' },
+          h('button', { type: 'button', class: 'btn btn-primary', id: 'fill-btn', onclick: toggleFillAll }),
+          h('span', { class: 'check-result', id: 'fill-status', role: 'status' })),
+        h('details', { class: 'fill-failed', id: 'fill-failed', hidden: true }, h('summary', { id: 'fill-failed-sum' }), h('ul', { id: 'fill-failed-list' }))),
+      h('div', { class: 'admin-group' }, sub('Backup'),
+        h('div', { class: 'link-list' },
+          h('button', { type: 'button', class: 'btn', text: 'Export backup', onclick: exportBackup }),
+          h('label', { class: 'btn file-btn' }, 'Import recipes',
+            h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); } }))),
+        h('p', { class: 'hint', text: 'One JSON file with every recipe, note and rating. Importing only adds recipes that are not here yet.' }))),
     h('section', { class: 'admin-section' },
       h('h2', { text: 'Behind the scenes' }),
       h('div', { class: 'link-list' },
@@ -1245,7 +1242,9 @@ function renderAdmin() {
         outLink(`${FB_CONSOLE}/firestore/databases/-default-/security/rules`, 'Access rules'),
         outLink(`${FB_CONSOLE}/usage`, 'Usage'),
         outLink('https://dash.cloudflare.com/', 'Cloudflare'),
-        outLink('https://github.com/pjcc/recipes', 'Code')))));
+        outLink('https://github.com/pjcc/recipes', 'Code')),
+      h('div', { class: 'link-list' }, h('button', { type: 'button', class: 'btn', text: 'Check the recipe fetcher', onclick: () => checkFetcher(checkOut) }), checkOut),
+      h('p', { class: 'hint', text: 'The Cloudflare Worker behind \u2018Add from a link\u2019 and Fill in missing: 20 pages a minute each.' }))));
   renderPeople();
   renderAdminStats();
   renderFill();
@@ -1266,9 +1265,11 @@ function renderFill() {
   const unfetchable = rs.filter((r) => needsDetails(r) && !FETCHABLE(r.sourceUrl)).length;
   const noPhoto = rs.filter((r) => !r.image).length;
   const calls = fetchable + noPhoto;
-  counts.textContent = `${fetchable} recipe${fetchable === 1 ? '' : 's'} missing a method can be fetched from their link` +
-    (unfetchable ? ` (${unfetchable} more have no usable link, an Instagram post or none at all, and need adding by hand)` : '') +
-    `. ${noPhoto} ha${noPhoto === 1 ? 's' : 've'} no photo: each gets the photo from its page, or an openly licensed one found by name. Nothing already filled in is replaced. Takes about ${Math.max(1, Math.ceil(calls * 3.4 / 60))} min; keep this tab open.`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  counts.textContent = calls
+    ? `${plural(fetchable, 'method')} to fetch from recipe links and ${plural(noPhoto, 'photo')} to find. About ${Math.max(1, Math.ceil(calls * 3.4 / 60))} min with this tab open; nothing already there is replaced.`
+    : 'Every recipe with a usable link has its method and a photo.';
+  if (unfetchable) counts.textContent += ` ${plural(unfetchable, 'recipe')} without a usable link (an Instagram post or none) need${unfetchable === 1 ? 's' : ''} the method adding by hand.`;
   const btn = $('#fill-btn');
   btn.textContent = fill && !fill.finished ? 'Stop' : 'Fetch all missing';
   btn.disabled = !fill && !fillQueue().length;
@@ -1321,7 +1322,7 @@ function renderAdminStats() {
   const full = rs.filter((r) => r.ingredients.length && r.steps.length).length;
   const stat = (n, label) => h('div', { class: 'stat' }, h('b', { text: String(n) }), h('span', { text: label }));
   box.replaceChildren(stat(rs.length, 'recipes'), stat(rs.filter((r) => r.cooked).length, 'cooked'), stat(rs.filter((r) => r.rating).length, 'rated'),
-    stat(full, 'with full method'), stat(rs.length - full, 'missing details'));
+    stat(full, 'with full method'));
 }
 
 function renderPeople() {
@@ -1335,13 +1336,13 @@ function renderPeople() {
       h('div', { class: 'person-email' }, email, pill ? h('span', { class: 'pill', text: pill }) : null),
       h('div', { class: 'person-meta', text: [name, meta].filter(Boolean).join(' \u00b7 ') })),
     h('div', { class: 'person-actions' }, actions));
-  const empty = (text) => h('li', { class: 'person-meta', text });
 
-  $('#ap-pending-h').textContent = pending.length ? `Waiting for approval (${pending.length})` : 'Waiting for approval';
-  $('#ap-pending').replaceChildren(...(pending.length ? pending.map((r) => row(r.id, r.name, `asked ${when(r.createdAt)}`, [
+  $('#ap-pending-s').hidden = !pending.length;
+  $('#ap-pending-h').textContent = `Waiting for approval (${pending.length})`;
+  $('#ap-pending').replaceChildren(...pending.map((r) => row(r.id, r.name, `asked ${when(r.createdAt)}`, [
     h('button', { type: 'button', class: 'btn btn-primary', text: 'Approve', onclick: (e) => { e.currentTarget.disabled = true; store.addPerson(r.id, r.name).then(() => toast(`Approved ${r.id}`), () => toast('Could not approve. Try again')); } }),
     armedButton('Block', () => store.block(r.id, r.name)),
-  ])) : [empty('Nobody is waiting. People who sign in without access can ask from the sign-in screen.')]));
+  ])));
 
   const sorted = [...allowed].sort((a, b) => (b.admin === true) - (a.admin === true) || a.id.localeCompare(b.id));
   $('#ap-allowed-h').textContent = `Has access (${allowed.length})`;

@@ -416,6 +416,14 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 .admin-section { display: grid; gap: .75rem; padding: 1rem; border-radius: var(--radius-card); background: var(--card-2); }
 .admin-section h2 { font-size: 1.05rem; }
 .admin-section .hint { font-size: .85rem; }
+.admin-section { gap: 1rem; }
+.admin-group { display: grid; gap: .5rem; }
+/* Divider above every visible group but the first; a hidden Waiting group must not count */
+.admin-group:not([hidden]) ~ .admin-group:not([hidden]), .stats ~ .admin-group:not([hidden]) { padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
+.admin-sub { font-size: .75rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.admin-group.waiting .admin-sub { color: var(--ink); }
+.admin-more summary { cursor: pointer; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.admin-more[open] { gap: .5rem; }
 .people { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 .person { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .75rem; border-radius: 12px; background: var(--card); }
 .person-who { flex: 1 1 14rem; min-inline-size: 0; }
