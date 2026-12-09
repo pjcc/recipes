@@ -312,8 +312,10 @@ body[data-pane2=admin] .view-admin { display: block; }
 .tag-row-btn { inline-size: 100%; display: flex; align-items: center; gap: .6rem; padding: .55rem .4rem; min-block-size: 48px; border: 0; border-block-end: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
 #tag-dlg li:last-child .tag-row-btn { border-block-end: 0; }
 .tag-row-btn:hover { background: var(--card-2); }
-/* 'Used in' sits over the counts, which have the pencil after them */
-.tag-head { padding-inline: .4rem calc(.4rem + 16px + .6rem); }
+.tag-head { padding-inline: .4rem; }
+/* The panels' own buttons (Add ingredients, New tag, Done, Save...) a size down */
+#ing-dlg .dialog-buttons .btn, #tag-dlg .dialog-buttons .btn { font-size: .85rem; padding: .4rem .85rem; }
+#ing-dlg .dialog-buttons .btn svg, #tag-dlg .dialog-buttons .btn svg { inline-size: 14px; block-size: 14px; }
 .tag-row-btn .dot { inline-size: 12px; block-size: 12px; border-radius: 3px; background: var(--tab, var(--cat-added)); flex: none; }
 .tag-row-name { flex: 1; font-weight: 600; }
 .tag-row-btn .n { color: var(--muted); font-size: .85rem; }
@@ -563,8 +565,9 @@ dialog::backdrop { background: rgb(20 16 26 / .45); overflow: hidden; overscroll
 }
 
 /* What can I make? - paste a list */
-#ing-dlg .bulk-box { margin-block-end: 1rem; }
+#ing-dlg .bulk-box { margin-block-start: 0; } /* the list above already leaves 1rem */
 .bulk-box { display: grid; gap: .4rem; }
+.bulk-box .bulk-actions { margin-block-start: .3rem; }
 /* Same line box as the Paste a list button it replaces, so nothing jumps */
 /* min-block-size and centring match the button's touch target (44px on phones) */
 .bulk-box > .label { display: flex; align-items: center; min-block-size: var(--target); padding-block: .25rem; font-size: .88rem; line-height: 1.5; }

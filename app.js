@@ -631,15 +631,29 @@ function tagForm(c) {
   if (!fixed) name.focus();
 }
 
+// Sortable column headers, shared by Edit tags and Edit ingredients: the name
+// A to Z first; 'Used in' most first on its first press, then flips
+function sortHeads(cur, set, nameLabel, idPrefix) {
+  const btn = (k, label) => h('button', { type: 'button', class: 'ing-sort', id: `${idPrefix}-${k}`,
+    'aria-label': `${label}, sort${cur.key === k ? (cur.dir > 0 ? ', ascending' : ', descending') : ''}`,
+    onclick: () => { set(cur.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: k === 'used' ? -1 : 1 }); $(`#${idPrefix}-${k}`).focus(); } },
+    label, cur.key === k ? h('span', { class: 'ing-arrow', 'aria-hidden': 'true', text: cur.dir > 0 ? '\u25b2' : '\u25bc' }) : null);
+  return h('h2', { class: 'ing-sub ing-head' }, btn('name', nameLabel), btn('used', 'Used in'));
+}
+const bySort = (cur) => (a, b) => (cur.key === 'used' ? (a.used - b.used) * cur.dir : 0) || a.name.localeCompare(b.name) * (cur.key === 'name' ? cur.dir : 1);
+
+// Only this panel's view is sorted; the tag chips keep their saved order
+let tagSort = { key: 'name', dir: 1 };
 function tagList() {
   const dlg = $('#tag-dlg');
   const counts = catCounts();
+  const tags = catList().map((c) => ({ ...c, used: counts.get(c.name) || 0 })).sort(bySort(tagSort));
   dlg.replaceChildren(
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: 'Edit tags' }),
-    h('h2', { class: 'ing-sub ing-head tag-head' }, h('span', { text: 'Tag' }), h('span', { text: 'Used in' })),
-    h('ul', { class: 'tag-list' }, catList().map((c) => h('li', { dataset: { cat: c.name } },
+    h('div', { class: 'tag-head' }, sortHeads(tagSort, (v) => { tagSort = v; tagList(); }, 'Tag', 'tag-sort')),
+    h('ul', { class: 'tag-list' }, tags.map((c) => h('li', { dataset: { cat: c.name } },
       h('button', { type: 'button', class: 'tag-row-btn', 'aria-label': `Edit ${c.name}`, onclick: () => tagForm(c) },
-        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
+        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('span', { class: 'n', text: String(c.used) }))))),
     h('div', { class: 'dialog-buttons' },
       h('button', { type: 'button', class: 'btn', onclick: () => tagForm(null) }, icon('plus'), 'New tag'),
       h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', id: 'tag-done', autofocus: true, onclick: () => dlg.close() })));
@@ -669,19 +683,13 @@ function ingredientList() {
   // Below: every ingredient the recipes use, for reference (they belong to
   // recipes, so they are changed by editing a recipe, not here)
   const typed = new Set(state.added.map((n) => n.toLowerCase()));
-  const { key, dir } = ingSort;
   const inRecipes = topTags(state.recipes, Infinity).filter((t) => !typed.has(t.name.toLowerCase()))
-    .sort((a, b) => (key === 'used' ? (a.used - b.used) * dir : 0) || a.name.localeCompare(b.name) * (key === 'name' ? dir : 1))
+    .sort(bySort(ingSort))
     .map((t) => h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: t.name }),
       h('span', { class: 'n', text: String(t.used) })));
-  // Both column headers sort: name A to Z by default, Used in most first on its first press
-  const sortBtn = (k, label) => h('button', { type: 'button', class: 'ing-sort', id: `ing-sort-${k}`,
-    'aria-label': `${label}, sort${key === k ? (dir > 0 ? ', ascending' : ', descending') : ''}`,
-    onclick: () => { ingSort = key === k ? { key: k, dir: -dir } : { key: k, dir: k === 'used' ? -1 : 1 }; ingredientList(); $(`#ing-sort-${k}`).focus(); } },
-    label, key === k ? h('span', { class: 'ing-arrow', 'aria-hidden': 'true', text: dir > 0 ? '\u25b2' : '\u25bc' }) : null);
   $('#ing-scroll').replaceChildren(
     rows.length ? h('ul', { class: 'ing-list' }, rows) : '',
-    inRecipes.length ? h('h2', { class: 'ing-sub ing-head' }, sortBtn('name', `In recipes (${inRecipes.length})`), sortBtn('used', 'Used in')) : '',
+    inRecipes.length ? sortHeads(ingSort, (v) => { ingSort = v; ingredientList(); }, `In recipes (${inRecipes.length})`, 'ing-sort') : '',
     inRecipes.length ? h('ul', { class: 'ing-list' }, inRecipes) : '');
   if (!dlg.open) { bulkOpen(false); dlg.showModal(); }
 }
@@ -1003,7 +1011,7 @@ function bulkOpen(open) {
   $('#bulk-box').hidden = !open;
   $('#bulk-toggle').setAttribute('aria-expanded', String(open));
   $('#bulk-toggle').hidden = open;
-  if (open) { $('#bulk-msg').textContent = ''; $('#bulk-text').focus(); }
+  if (open) $('#bulk-text').focus();
 }
 $('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
 $('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#bulk-toggle').focus(); });
@@ -1011,7 +1019,7 @@ $('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; 
 // typed-in list; ones already known (common, or on a recipe) are skipped
 $('#bulk-add').addEventListener('click', () => {
   const terms = bulkTerms($('#bulk-text').value);
-  if (!terms.length) { $('#bulk-msg').textContent = 'Nothing to add yet.'; return; }
+  if (!terms.length) return; // nothing typed: nothing to do
   const fresh = [];
   for (const t of terms) if (isNewIngredient(t, state.recipes, [...state.added, ...fresh])) fresh.push(t);
   rememberIngredients(fresh);
