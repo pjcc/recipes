@@ -175,21 +175,32 @@
 
   <!-- Typed-in ingredients: delete unused ones -->
   <dialog id="ing-dlg" aria-labelledby="ing-dlg-title" closedby="any">
-    <h1 class="dialog-title" id="ing-dlg-title">Ingredients</h1>
-    <div class="bulk">
-      <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
-      <div class="bulk-box" id="bulk-box" hidden>
-        <label class="label" for="bulk-text">Paste ingredients, separated by commas or new lines</label>
-        <textarea id="bulk-text" rows="4" placeholder="chickpeas, feta, 2 lemons&#10;spinach&#10;200g pasta"></textarea>
-        <div class="bulk-actions">
-          <button type="button" class="btn btn-sm btn-primary" id="bulk-add">Add these</button>
-          <button type="button" class="btn btn-sm btn-quiet" id="bulk-cancel">Cancel</button>
-          <span class="field-help" id="bulk-msg" role="status"></span>
-        </div>
+    <h1 class="dialog-title" id="ing-dlg-title">Edit ingredients</h1>
+    <!-- Adds to everyone's typed-in list; a pasted list in the search field still searches -->
+    <div class="bulk-box" id="bulk-box" hidden>
+      <label class="label" for="bulk-text">Add ingredients, separated by commas or new lines</label>
+      <textarea id="bulk-text" rows="3" placeholder="sumac, gochujang&#10;black garlic"></textarea>
+      <div class="bulk-actions">
+        <button type="button" class="btn btn-sm btn-primary" id="bulk-add">Add these</button>
+        <button type="button" class="btn btn-sm btn-quiet" id="bulk-cancel">Cancel</button>
+        <span class="field-help" id="bulk-msg" role="status"></span>
       </div>
     </div>
     <div class="ing-scroll" id="ing-scroll"></div>
-    <div class="dialog-buttons"><button type="button" class="btn btn-quiet" id="ing-done" autofocus>Done</button></div>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box"><svg aria-hidden="true"><use href="icons/sprite.svg#plus"/></svg>Add ingredients</button>
+      <button type="button" class="btn btn-quiet" id="ing-done" autofocus>Done</button>
+    </div>
+  </dialog>
+
+  <!-- Leaving a changed recipe form -->
+  <dialog id="discard" aria-labelledby="discard-title">
+    <h1 id="discard-title" class="dialog-title">Discard this recipe?</h1>
+    <p>Your changes have not been saved.</p>
+    <form method="dialog" class="dialog-buttons">
+      <button value="discard" class="btn btn-danger">Discard</button>
+      <button value="keep" class="btn" autofocus>Keep editing</button>
+    </form>
   </dialog>
 
   <!-- Confirm delete -->

@@ -412,8 +412,21 @@ function parseHash() {
 }
 
 let lastHash = '';
+// A changed recipe form asks before it is left (a tab, Back or a link)
+let formGuard = null;
 function route() {
   if (body.dataset.state !== 'app') return;
+  // Back button (links are caught before they navigate, below): put the form's
+  // address back and ask
+  if (formGuard && formGuard() && state.route.name === 'form') {
+    const next = parseHash();
+    if (!(next.name === 'form' && next.id === state.route.id)) {
+      const target = location.hash || '#/';
+      history.pushState(null, '', lastHash || '#/add');
+      askDiscard(target);
+      return;
+    }
+  }
   flushNotes();
   releaseWake();
   const prev = state.route;
@@ -449,6 +462,25 @@ function route() {
   lastHash = location.hash;
 }
 addEventListener('hashchange', route);
+function askDiscard(target) {
+  const dlg = $('#discard');
+  dlg.onclose = () => {
+    if (dlg.returnValue !== 'discard') return;
+    formGuard = null;
+    location.hash = target;
+  };
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+// Tabs, the title and cards: ask before leaving a changed form, so history is untouched
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || !(formGuard && formGuard()) || state.route.name !== 'form') return;
+  if (a.getAttribute('href') === location.hash) return;
+  e.preventDefault();
+  askDiscard(a.getAttribute('href'));
+}, true);
+addEventListener('beforeunload', (e) => { if (formGuard && formGuard()) { e.preventDefault(); e.returnValue = ''; } });
 
 function goBack() {
   if (history.length > 1 && lastHash) history.back(); else location.hash = '#/';
@@ -565,7 +597,7 @@ function tagForm(c) {
     err,
     h('div', { class: 'dialog-buttons' },
       h('button', { type: 'submit', class: 'btn btn-primary', text: c ? 'Save' : 'Add tag' }),
-      c ? null : h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: () => dlg.close() }),
+      c ? null : h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: tagList }),
       c ? h('button', { type: 'button', class: 'btn', text: 'Back', onclick: tagList }) : null,
       c && !fixed ? h('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', disabled: used > 0, title: used ? 'Move its recipes to another tag first' : '',
         onclick: async () => {
@@ -591,7 +623,7 @@ function tagForm(c) {
       }
       await store.saveCategories(list.slice(0, 100));
       toast(c ? 'Tag saved' : `Added the tag \u2018${v}\u2019`);
-      if (c) tagList(); else dlg.close();
+      tagList(); // back to the list, as editing one does
     } catch (e2) { saveTagFailed(e2); btn.disabled = false; }
   });
   dlg.replaceChildren(form);
@@ -604,13 +636,14 @@ function tagList() {
   const counts = catCounts();
   dlg.replaceChildren(
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: 'Edit tags' }),
+    h('h2', { class: 'ing-sub ing-head tag-head' }, h('span', { text: 'Tag' }), h('span', { text: 'Used in' })),
     h('ul', { class: 'tag-list' }, catList().map((c) => h('li', { dataset: { cat: c.name } },
       h('button', { type: 'button', class: 'tag-row-btn', 'aria-label': `Edit ${c.name}`, onclick: () => tagForm(c) },
         h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
     h('div', { class: 'dialog-buttons' },
       h('button', { type: 'button', class: 'btn', onclick: () => tagForm(null) }, icon('plus'), 'New tag'),
-      h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', onclick: () => dlg.close() })));
-  if (!dlg.open) dlg.showModal();
+      h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', id: 'tag-done', autofocus: true, onclick: () => dlg.close() })));
+  if (!dlg.open) dlg.showModal(); else $('#tag-done').focus();
 }
 
 // Everyone's typed-in ingredients. One that is no recipe's tag can be deleted; one
@@ -631,7 +664,7 @@ function ingredientList() {
       try { await store.removeIngredient(name); toast(`Deleted \u2018${name}\u2019`); } catch (e) { state.added = before; renderList(); toast(`Did not work: ${(e && e.code) || 'check your connection'}`); }
     } });
     return h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: name }),
-      used ? h('span', { class: 'n', text: `Used in ${used} ${used === 1 ? 'recipe' : 'recipes'}` }) : del);
+      used ? h('span', { class: 'n', text: String(used) }) : del);
   });
   // Below: every ingredient the recipes use, for reference (they belong to
   // recipes, so they are changed by editing a recipe, not here)
@@ -939,7 +972,10 @@ $('#ing-edit').addEventListener('click', ingredientList);
 $('#random-recipe').addEventListener('click', () => {
   const cards = [...document.querySelectorAll('#list .card')];
   if (!cards.length) { toast('No recipes in the list to pick from'); return; }
-  location.hash = cards[Math.floor(Math.random() * cards.length)].getAttribute('href');
+  const pick = cards[Math.floor(Math.random() * cards.length)];
+  location.hash = pick.getAttribute('href');
+  // Bring the picked card into view in the sidebar, where it is now highlighted
+  pick.scrollIntoView({ block: 'center', behavior: 'smooth' });
 });
 // The X in the box clears every chosen ingredient (and any words typed)
 $('#find-clear').addEventListener('click', () => {
@@ -971,23 +1007,19 @@ function bulkOpen(open) {
 }
 $('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
 $('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#bulk-toggle').focus(); });
-// Paste a list lives in the Ingredients panel: adding closes it so the results show
+// Add ingredients (in the Edit ingredients panel): new names join everyone's
+// typed-in list; ones already known (common, or on a recipe) are skipped
 $('#bulk-add').addEventListener('click', () => {
   const terms = bulkTerms($('#bulk-text').value);
   if (!terms.length) { $('#bulk-msg').textContent = 'Nothing to add yet.'; return; }
-  const have = new Set(state.findTags.map((t) => t.toLowerCase()));
-  const fresh = terms.filter((t) => !have.has(t.toLowerCase()));
-  const room = Math.max(0, LIMITS.tags - state.findTags.length);
-  state.findTags = [...state.findTags, ...fresh.slice(0, room)];
-  rememberIngredients(fresh.slice(0, room));
-  finder.renderTags();
-  renderList();
-  const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
+  const fresh = [];
+  for (const t of terms) if (isNewIngredient(t, state.recipes, [...state.added, ...fresh])) fresh.push(t);
+  rememberIngredients(fresh);
   $('#bulk-text').value = '';
   bulkOpen(false);
-  $('#ing-dlg').close();
-  toast(`Added ${Math.min(fresh.length, room)} ingredient${Math.min(fresh.length, room) === 1 ? '' : 's'}` +
-    (skipped ? `, ${skipped} already there` : '') + (over ? `, ${over} over the limit of ${LIMITS.tags}` : ''));
+  $('#bulk-toggle').focus();
+  const known = terms.length - fresh.length;
+  toast(`Added ${fresh.length} ingredient${fresh.length === 1 ? '' : 's'}${known ? `, ${known} already known` : ''}`);
 });
 
 // ---------- Detail ----------
@@ -1344,6 +1376,7 @@ function renderForm(id) {
         await store.create(rid, data);
       }
       toast(editing ? 'Changes saved' : 'Recipe added');
+      formGuard = null;
       location.replace(`#/r/${encodeURIComponent(rid)}`);
     } catch (err) { saveFailed(err); saveBtn.disabled = false; }
   } },
@@ -1361,8 +1394,12 @@ function renderForm(id) {
   errorEl,
   h('div', { class: 'form-actions' },
     h('button', { type: 'submit', class: 'btn btn-primary', text: editing ? 'Save changes' : 'Save recipe' }),
-    h('button', { type: 'button', class: 'btn btn-quiet', text: 'Cancel', onclick: goBack })));
+    h('button', { type: 'button', class: 'btn btn-quiet', text: 'Cancel', onclick: () => { formGuard = null; goBack(); } })));
   $('#form-view').replaceChildren(form);
+  // Changed means any field differs from how it opened, typed or fetched
+  const snap = () => [...form.querySelectorAll('input, textarea, select')].filter((el) => el.id !== 'fetch-url').map((el) => el.value).join('\u0001');
+  const opened = snap();
+  formGuard = () => form.isConnected && snap() !== opened;
   if (!editing && !matchMedia('(pointer: coarse)').matches) fetchUrl.focus();
 }
 
