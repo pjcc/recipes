@@ -231,8 +231,11 @@ body[data-pane2=admin] .view-admin { display: block; }
 /* The field with the Edit ingredients button beside it */
 .find-row { display: flex; gap: .5rem; align-items: center; }
 .find-row .find-box { flex: 1; min-inline-size: 0; }
-.find-row .find-edit { flex: none; inline-size: 46px; min-block-size: 46px; padding: 0; justify-content: center; border-radius: var(--radius-ctl); }
-.find-row .find-edit svg { inline-size: 18px; block-size: 18px; }
+/* The three icon buttons (ingredients pencil, tags pencil, Sort): one size, round */
+.find-row .find-edit, #cat-chips .cat-edit, .sort .sort-btn { flex: none; inline-size: 40px; block-size: 40px; min-block-size: 40px; padding: 0; justify-content: center; border-radius: 50%; }
+.find-row .find-edit svg, #cat-chips .cat-edit svg, .sort .sort-btn svg { inline-size: 18px; block-size: 18px; }
+/* Round ends like the chips; a fixed radius keeps it tidy when chips wrap to two lines */
+.tag-input.find-box { border-radius: 23px; }
 /* Pinned to the field's right edge, so it never wraps under the chips */
 .find-box:has(.find-clear:not([hidden])) { padding-inline-end: 2.9rem; }
 .find-clear { position: absolute; inset-inline-end: .35rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 36px; block-size: 36px; min-block-size: 36px; min-inline-size: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.35rem; line-height: 1; cursor: pointer; }
@@ -266,7 +269,6 @@ body[data-pane2=admin] .view-admin { display: block; }
 .status-row .sort[hidden] { display: none; }
 .sort-btn { display: grid; place-items: center; inline-size: 40px; block-size: 36px; min-block-size: 36px; padding: 0;
   border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); cursor: pointer; }
-@media (pointer: coarse) { .sort-btn { block-size: 40px; inline-size: 44px; } }
 .sort-btn:hover, .sort-btn[data-on], .sort-btn[aria-expanded=true] { color: var(--ink); }
 .sort-icon { inline-size: 18px; block-size: 18px; fill: currentColor; pointer-events: none; }
 /* Uses the suggestions' .options look; opens down from the icon's right edge */
