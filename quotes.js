@@ -21,7 +21,6 @@ export const QUOTES = [
   ['It’s raw!', 'Gordon Ramsay'],
   ['Perfection is lots of little things done well.', 'Marco Pierre White'],
   ['Mother Nature is the true artist and our job as cooks is to allow her to shine.', 'Marco Pierre White'],
-  ['Real food doesn’t have ingredients, real food is ingredients.', 'Jamie Oliver'],
   ['Good cooking is honest, sincere and simple.', 'Elizabeth David'],
   ['Food is our common ground, a universal experience.', 'James Beard'],
   ['Too few people understand a really good sandwich.', 'James Beard'],
