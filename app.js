@@ -424,7 +424,12 @@ function route() {
   if (r.name === 'admin') { $('#menu').close(); renderAdmin(); }
   // A fresh chef quote each time the right-hand pane comes back empty
   if (body.dataset.pane2 === 'none' && (prev.name !== 'home' || !$('#quote-text').textContent)) {
-    const [text, by] = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    // Random on every load and every return, never the one shown last (even across a refresh)
+    const last = +localStorage.getItem('quote');
+    let i = Math.floor(Math.random() * (QUOTES.length - 1));
+    if (i >= last) i += 1;
+    localStorage.setItem('quote', String(i));
+    const [text, by] = QUOTES[i];
     $('#quote-text').textContent = `\u201c${text}\u201d`;
     $('#quote-by').textContent = by;
   }
