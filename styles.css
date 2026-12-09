@@ -182,7 +182,9 @@ body[data-state=app] .shell { display: block; }
     display: grid; grid-template-columns: minmax(22rem, 26rem) 1fr;
     block-size: calc(100dvh - 57px);
   }
-  .pane { overflow-y: auto; overscroll-behavior: contain; }
+  /* Stable gutter: a short filtered list drops the scrollbar, and the extra
+     width rewrapped the filter chips and moved the + and pencil buttons */
+  .pane { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .pane1 { border-inline-end: 1px solid var(--line); }
   .pane2 { background: var(--card); --pane-bg: var(--card); }
 }

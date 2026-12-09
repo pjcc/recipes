@@ -45,7 +45,7 @@ const state = {
   byId: new Map(),
   inspiration: [],
   categories: [], // [{ name, colour }] from meta/categories: the tags' order and colours
-  q: '', cat: '', status: new Set(),
+  q: '', cat: '', status: '',
   sort: localStorage.getItem('sort') || 'az',
   units: localStorage.getItem('units') || 'as',
   findTags: [],
@@ -469,7 +469,7 @@ function tagForm(c) {
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: c ? 'Edit tag' : 'New tag' }),
     h('label', { class: 'field' }, h('span', { class: 'label', text: 'Name' }), name),
     fixed ? h('p', { class: 'hint', text: 'New recipes go here unless you pick a tag, so its name stays. Its colour can change.' }) : null,
-    c && used ? h('p', { class: 'hint', text: `${used} recipe${used === 1 ? '' : 's'} use${used === 1 ? 's' : ''} this tag. Renaming moves them all.` }) : null,
+    c && used ? h('p', { class: 'hint', text: `${used} recipe${used === 1 ? '' : 's'} use${used === 1 ? 's' : ''} this tag.` }) : null,
     swatches,
     err,
     h('div', { class: 'dialog-buttons' },
@@ -479,8 +479,7 @@ function tagForm(c) {
       c && !fixed ? h('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', disabled: used > 0, title: used ? 'Move its recipes to another tag first' : '',
         onclick: async () => {
           try { await store.saveCategories(catList().filter((x) => x.name !== c.name)); if (state.cat === c.name) state.cat = ''; toast(`Deleted the tag \u2018${c.name}\u2019`); tagList(); } catch (e) { saveTagFailed(e); }
-        } }) : null),
-    c && used && !fixed ? h('p', { class: 'hint', text: 'To delete it, move its recipes to another tag first.' }) : null);
+        } }) : null));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = fixed ? c.name : name.value.replace(/\s+/g, ' ').trim().slice(0, LIMITS.category);
@@ -545,9 +544,8 @@ function card(r, extra) {
 function filteredList() {
   let list = searchRecipes(state.recipes, state.q);
   if (state.cat) list = list.filter((r) => (r.category || 'Other') === state.cat);
-  if (state.status.has('cooked')) list = list.filter((r) => r.cooked);
-  if (state.status.has('untried')) list = list.filter((r) => !r.cooked);
-  if (state.status.has('again')) list = list.filter((r) => r.makeAgain === 'yes');
+  if (state.status === 'cooked') list = list.filter((r) => r.cooked);
+  if (state.status === 'again') list = list.filter((r) => r.makeAgain === 'yes');
   const time = (r) => (r.updatedAt && (r.updatedAt.toMillis ? r.updatedAt.toMillis() : r.updatedAt)) || 0;
   if (state.sort === 'rating') list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.name.localeCompare(b.name));
   if (state.sort === 'recent') list = [...list].sort((a, b) => time(b) - time(a));
@@ -581,13 +579,10 @@ $('#q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTim
 $('#status-chips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-status]');
   if (!b) return;
+  // One at a time, like the tags row; pressing the current one goes back to All
   const s = b.dataset.status;
-  if (state.status.has(s)) state.status.delete(s); else {
-    state.status.add(s);
-    if (s === 'cooked') state.status.delete('untried');
-    if (s === 'untried') state.status.delete('cooked');
-  }
-  for (const c of e.currentTarget.children) c.setAttribute('aria-pressed', String(state.status.has(c.dataset.status)));
+  state.status = state.status === s ? '' : s;
+  for (const c of e.currentTarget.children) c.setAttribute('aria-pressed', String(state.status === c.dataset.status));
   renderList();
 });
 $('#sort').value = state.sort;
@@ -690,7 +685,7 @@ function bulkOpen(open) {
   if (open) { $('#bulk-msg').textContent = ''; $('#bulk-text').focus(); }
 }
 $('#bulk-toggle').addEventListener('click', () => bulkOpen(true));
-$('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#find-input').focus(); });
+$('#bulk-cancel').addEventListener('click', () => { $('#bulk-text').value = ''; bulkOpen(false); $('#bulk-toggle').focus(); });
 $('#bulk-add').addEventListener('click', () => {
   const terms = bulkTerms($('#bulk-text').value);
   if (!terms.length) { $('#bulk-msg').textContent = 'Nothing to add yet.'; return; }
@@ -703,6 +698,7 @@ $('#bulk-add').addEventListener('click', () => {
   const skipped = terms.length - fresh.length, over = Math.max(0, fresh.length - room);
   $('#bulk-text').value = '';
   bulkOpen(false);
+  $('#bulk-toggle').focus();
   toast(`Added ${Math.min(fresh.length, room)} ingredient${Math.min(fresh.length, room) === 1 ? '' : 's'}` +
     (skipped ? `, ${skipped} already there` : '') + (over ? `, ${over} over the limit of ${LIMITS.tags}` : ''));
 });
