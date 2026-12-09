@@ -215,6 +215,7 @@ body[data-pane2=admin] .view-admin { display: block; }
 .hint { margin: 0; color: var(--muted); font-size: .9rem; }
 /* The one search field: chips and text share it, with a search icon in front */
 .find-box { min-block-size: 46px; padding-inline-start: .7rem; }
+.tag-input.find-box input { min-inline-size: 5rem; } /* beats .tag-input input, later in the file */
 .find-icon { inline-size: 20px; block-size: 20px; fill: var(--muted); flex: none; }
 .find-box .options { max-block-size: min(22rem, 50vh); }
 /* Filters: always shown on wide screens, behind the Filter button on phones */
@@ -223,6 +224,14 @@ body[data-pane2=admin] .view-admin { display: block; }
 @media (width < 60rem) { .filters:not(.open) { display: none; } }
 @media (width >= 60rem) { .count-row .filter-toggle { display: none; } } /* beats .chip's display, which comes later */
 .bulk-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+/* Secondary: greyed so they do not compete with the field and the results */
+.bulk-links .link-btn { color: var(--muted); text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.bulk-links .link-btn:hover { color: var(--ink); }
+/* Pinned to the field's right edge, so it never wraps under the chips */
+.find-box:has(.find-clear:not([hidden])) { padding-inline-end: 2.9rem; }
+.find-clear { position: absolute; inset-inline-end: .35rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 36px; block-size: 36px; min-block-size: 36px; min-inline-size: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.find-clear:hover { color: var(--ink); background: var(--card-2); }
+.find-clear[hidden] { display: none; }
 .bulk-links[hidden] { display: none; }
 
 .chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding-block: 2px; min-inline-size: 0; }
@@ -243,7 +252,10 @@ body[data-pane2=admin] .view-admin { display: block; }
 .chip-icon:hover { color: var(--ink); }
 #status-chips { border-block-start: 1px solid var(--line); padding-block-start: .6rem; margin-block-start: .35rem; }
 #tag-dlg, #ing-dlg { inline-size: min(26rem, calc(100vw - 2rem)); }
-.ing-list { list-style: none; margin: 0; padding: 0; max-block-size: 55vh; overflow-y: auto; }
+.ing-scroll { max-block-size: 60vh; overflow-y: auto; margin-block-end: 1rem; }
+.ing-list { list-style: none; margin: 0; padding: 0; }
+.ing-sub { margin: 0 0 .25rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.ing-list + .ing-sub, .hint + .ing-sub { margin-block-start: 1.25rem; }
 .ing-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 48px; border-block-end: 1px solid var(--line); }
 .ing-row:last-child { border-block-end: 0; }
 .ing-name { font-weight: 600; overflow-wrap: anywhere; }

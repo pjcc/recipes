@@ -88,12 +88,13 @@
               <svg class="find-icon" aria-hidden="true"><use href="icons/sprite.svg#search"/></svg>
               <ul class="tag-list" id="find-tags" aria-label="Chosen ingredients"></ul>
               <input type="text" id="find-input" placeholder="Search, or add what you have" aria-label="Search recipes, or add ingredients you have" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-options" autocomplete="off" enterkeyhint="search">
+              <button type="button" class="find-clear" id="find-clear" aria-label="Clear all ingredients" title="Clear all" hidden>&times;</button>
               <ul class="options" id="find-options" role="listbox" aria-label="Ingredient suggestions" hidden></ul>
             </div>
             <div class="bulk">
               <div class="bulk-links" id="bulk-links">
                 <button type="button" class="link-btn" id="bulk-toggle" aria-expanded="false" aria-controls="bulk-box">Paste a list</button>
-                <button type="button" class="link-btn" id="ing-edit" aria-haspopup="dialog">Edit typed-in ingredients</button>
+                <button type="button" class="link-btn" id="ing-edit" aria-haspopup="dialog">Edit ingredients</button>
               </div>
               <div class="bulk-box" id="bulk-box" hidden>
                 <label class="label" for="bulk-text">Paste ingredients, separated by commas or new lines</label>

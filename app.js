@@ -618,11 +618,22 @@ function ingredientList() {
           toast(`Deleted \u2018${name}\u2019`);
         }));
   });
+  // Below: every ingredient the recipes use, for reference (they belong to
+  // recipes, so they are changed by editing a recipe, not here)
+  const typed = new Set(state.added.map((n) => n.toLowerCase()));
+  const inRecipes = topTags(state.recipes, Infinity).filter((t) => !typed.has(t.name.toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => h('li', { class: 'ing-row' }, h('span', { class: 'ing-name', text: t.name }),
+      h('span', { class: 'n', text: `Used in ${t.used} ${t.used === 1 ? 'recipe' : 'recipes'}` })));
   dlg.replaceChildren(
-    h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Typed-in ingredients' }),
-    rows.length ? h('ul', { class: 'ing-list' }, rows)
-      : h('p', { class: 'hint', text: 'Ingredients you type in that are not on the usual list show up here.' }),
-    h('div', { class: 'dialog-buttons' }, h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', onclick: () => dlg.close() })));
+    h('h1', { class: 'dialog-title', id: 'ing-dlg-title', text: 'Ingredients' }),
+    h('div', { class: 'ing-scroll' },
+      h('h2', { class: 'ing-sub', text: 'Typed in' }),
+      rows.length ? h('ul', { class: 'ing-list' }, rows)
+        : h('p', { class: 'hint', text: 'Ingredients you type in that are not on the usual list show up here.' }),
+      inRecipes.length ? h('h2', { class: 'ing-sub', text: `In recipes (${inRecipes.length})` }) : null,
+      inRecipes.length ? h('ul', { class: 'ing-list' }, inRecipes) : null),
+    h('div', { class: 'dialog-buttons' }, h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', autofocus: true, onclick: () => dlg.close() })));
   if (!dlg.open) dlg.showModal();
 }
 
@@ -668,6 +679,7 @@ function renderList() {
   const ul = $('#list');
   $('#sort').closest('.sort').hidden = chosen.length > 0; // ranked by matches instead
   $('#find-input').placeholder = chosen.length ? 'Add another' : 'Search, or add what you have';
+  $('#find-clear').hidden = !chosen.length;
   const nf = (state.cat ? 1 : 0) + (state.status ? 1 : 0);
   $('#filter-toggle').replaceChildren('Filter', nf ? h('span', { class: 'n', text: String(nf) }) : '');
   if (chosen.length) { renderRanked(list, chosen); markCurrentCard(); return; }
@@ -876,6 +888,13 @@ const finder = tagInput({
 });
 function afterPick() { $('#list-count').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 $('#ing-edit').addEventListener('click', ingredientList);
+// The X in the box clears every chosen ingredient (and any words typed)
+$('#find-clear').addEventListener('click', () => {
+  $('#find-input').value = '';
+  state.findTags = []; state.q = '';
+  finder.renderTags();
+  renderList();
+});
 
 // Paste a list: split on commas, semicolons and new lines, strip amounts and
 // prep words ('200g pasta' -> 'Pasta'), use the usual name for known
