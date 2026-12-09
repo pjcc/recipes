@@ -871,7 +871,6 @@ function renderDetail(id) {
 
 const sig = (r) => JSON.stringify([r.name, r.category, r.image, r.ingredients, r.steps, r.tags, r.servings, r.totalTime, r.sourceUrl, r.links]);
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'the web'; } };
-const backBtn = () => h('button', { type: 'button', class: 'icon-btn back-btn', 'aria-label': 'Back to list', onclick: goBack }, icon('back'));
 
 function mineBlock(r) {
   const save = (fields, label) => store.update(r.id, fields).then(() => label && savedNote(label)).catch(saveFailed);
