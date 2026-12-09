@@ -133,12 +133,15 @@ service cloud.firestore {
     }
 
     // Shared bits that are not recipes: the inspiration list from the spreadsheet,
-    // and the tags' order and colours ({ items: [{ name, colour }] })
+    // the tags' order and colours ({ items: [{ name, colour }] }), and ingredients
+    // typed in by hand ({ items: [name] }; join() also makes them all strings)
     match /meta/{doc} {
       allow read: if approved();
-      allow write: if approved() && doc in ['inspiration', 'categories']
-        && request.resource.data.keys().hasOnly(['items'])
-        && request.resource.data.items is list && request.resource.data.items.size() <= 100;
+      allow write: if approved() && request.resource.data.keys().hasOnly(['items'])
+        && request.resource.data.items is list
+        && ((doc in ['inspiration', 'categories'] && request.resource.data.items.size() <= 100)
+          || (doc == 'ingredients' && request.resource.data.items.size() <= 500
+            && request.resource.data.items.join('|').size() <= 31000));
     }
   }
 }
