@@ -291,7 +291,7 @@ async function boot() {
     body.dataset.state = 'app';
     store.subscribe(onRecipes, (err) => {
       if (err && err.code === 'permission-denied') showDenied(user.email);
-      else toast('Lost connection to the recipe box. Changes will sync when it is back');
+      else toast('Offline. Changes will sync when you are back online');
     });
     route();
   });
@@ -877,7 +877,7 @@ function tagInput({ root, input, listEl, optionsEl, get, set, placeholderNew = t
     const opts = items.map((s, i) => h('li', { role: 'option', id: `${optionsEl.id}-${i}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); commit(s.name); } },
       h('span', {}, s.name, s.also ? h('span', { class: 'opt-also', text: ` (${s.also})` }) : null),
       s.used ? h('span', { class: 'opt-used', text: `Used in ${s.used} ${s.used === 1 ? 'recipe' : 'recipes'}` })
-        : s.added ? h('span', { class: 'opt-used', text: 'Added by hand' }) : null));
+        : s.added ? h('span', { class: 'opt-used', text: 'Typed in' }) : null));
     if (typedNew) {
       items.push({ name: q });
       opts.push(h('li', { role: 'option', id: `${optionsEl.id}-${opts.length}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); commit(q); } },
@@ -979,7 +979,7 @@ $('#ing-edit').addEventListener('click', ingredientList);
 // Opens one of the recipes the sidebar is showing right now, filters and all
 $('#random-recipe').addEventListener('click', () => {
   const cards = [...document.querySelectorAll('#list .card')];
-  if (!cards.length) { toast('No recipes in the list to pick from'); return; }
+  if (!cards.length) { toast('No recipes to pick from'); return; }
   const pick = cards[Math.floor(Math.random() * cards.length)];
   location.hash = pick.getAttribute('href');
   // Bring the picked card into view in the sidebar, where it is now highlighted
@@ -1187,9 +1187,9 @@ function applyUnits() {
 function missingBlock(r) {
   const fetchable = FETCHABLE(r.sourceUrl);
   return h('div', { class: 'd-missing' },
-    h('p', { text: fetchable ? 'Only the ingredients are saved for this one, not the method. Fetch the full recipe from its link, or add it by hand.' : 'Only the ingredients are saved for this one, not the method. Add the full recipe by hand when you next make it.' }),
+    h('p', { text: fetchable ? 'Only the ingredients are saved. Fetch the method from the link, or add it by hand.' : 'Only the ingredients are saved. Add the method when you next make it.' }),
     h('div', { class: 'pick-list' },
-      fetchable ? h('button', { type: 'button', class: 'btn btn-primary', onclick: (e) => fetchInto(r, e.currentTarget), text: 'Fetch recipe from link' }) : null,
+      fetchable ? h('button', { type: 'button', class: 'btn btn-primary', onclick: (e) => fetchInto(r, e.currentTarget), text: 'Fetch from link' }) : null,
       h('a', { class: 'btn', href: `#/edit/${encodeURIComponent(r.id)}`, text: 'Add by hand' })));
 }
 
@@ -1198,10 +1198,10 @@ async function fetchInto(r, btn) {
   try {
     const out = await fillRecipe(r);
     toast(out.details ? (out.photo ? 'Recipe and photo fetched' : 'Recipe fetched') : out.photo ? `${out.error} Found a photo though` : out.error);
-    if (!out.details) { btn.disabled = false; btn.textContent = 'Fetch recipe from link'; }
+    if (!out.details) { btn.disabled = false; btn.textContent = 'Fetch from link'; }
   } catch (e) {
     toast(e.message);
-    btn.disabled = false; btn.textContent = 'Fetch recipe from link';
+    btn.disabled = false; btn.textContent = 'Fetch from link';
   }
 }
 
@@ -1392,16 +1392,16 @@ function renderForm(id) {
   editing ? null : h('div', { class: 'fetch-box' },
     h('label', { class: 'label', for: 'fetch-url', text: 'From a link' }),
     h('div', { class: 'fetch-row' }, fetchUrl, fetchBtn),
-    h('div', { class: 'field-help', text: 'Keeps the ingredients and steps, drops the life story. Some sites (and Instagram) block this; fill the form in by hand instead.' }),
+    h('div', { class: 'field-help', text: 'Keeps the ingredients and method, drops the life story. Some sites, Instagram included, block this.' }),
     fetchMsg, choose),
   field('Name', name),
-  h('div', { class: 'grid-2' }, field('Tag', cat), field('Link to original', source)),
-  field('Ingredients', ingredients, 'One per line, with amounts if you have them.'),
-  field('Method', steps, 'One step per line.'),
+  h('div', { class: 'grid-2' }, field('Tag', cat), field('Link', source)),
+  field('Ingredients', ingredients, 'One per line, with amounts.'),
+  field('Method', steps, 'One per line.'),
   h('div', { class: 'grid-2' }, field('Serves', servings), field('Time', time)),
   errorEl,
   h('div', { class: 'form-actions' },
-    h('button', { type: 'submit', class: 'btn btn-primary', text: editing ? 'Save' : 'Save recipe' }),
+    h('button', { type: 'submit', class: 'btn btn-primary', text: 'Save' }),
     h('button', { type: 'button', class: 'btn btn-quiet', text: 'Cancel', onclick: () => { formGuard = null; goBack(); } })));
   $('#form-view').replaceChildren(form);
   // Changed means any field differs from how it opened, typed or fetched
