@@ -606,7 +606,7 @@ function tagList() {
     h('h1', { class: 'dialog-title', id: 'tag-dlg-title', text: 'Edit tags' }),
     h('ul', { class: 'tag-list' }, catList().map((c) => h('li', { dataset: { cat: c.name } },
       h('button', { type: 'button', class: 'tag-row-btn', 'aria-label': `Edit ${c.name}`, onclick: () => tagForm(c) },
-        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('code', { class: 'tag-hex', text: hexOf(c.colour) }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
+        h('span', { class: 'dot' }), h('span', { class: 'tag-row-name', text: c.name }), h('span', { class: 'n', text: String(counts.get(c.name) || 0) }), icon('edit'))))),
     h('div', { class: 'dialog-buttons' },
       h('button', { type: 'button', class: 'btn', onclick: () => tagForm(null) }, icon('plus'), 'New tag'),
       h('button', { type: 'button', class: 'btn btn-quiet', text: 'Done', onclick: () => dlg.close() })));
