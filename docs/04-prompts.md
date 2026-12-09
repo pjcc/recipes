@@ -182,3 +182,40 @@ New prompts are added at the end as they come in.
 > i don't want to make a distinction between 'main ingredients' and 'ingredients' - one field, functionality covers all
 >
 > what is the category 'Added' here for? [Image #14]
+
+### 19:36 UTC
+
+> https://console.firebase.google.com/project/recipes-d1e8b/overview
+>
+> this has no input - give me the link
+
+### 19:36 UTC
+
+> published. merge all (7,8)
+
+### 19:43 UTC
+
+> 99% of session. note to remind me to start on next session below. so don't do it yet, just save to startup memory
+>
+> rank ingreds with weights for what to show in sidebar under each recipe. remove text 'To delete it, move its recipes to another tag first.' as it says it when you try to delete anyway. remove text 'Renaming moves them all.'
+>
+>  make layout more robust - selecting a tag or cooked/etc changes where the plus/edit buttons sit on desktop. give cooked/not tried/make again an 'All' card at the start to match tags above. remove 'Not tried yet', as cooked implies tried
+> [Image #15] [Image #16]
+>
+> paste a list>cancel is opening the ingredient dropdown - fix
+>
+> sort out sources panel confusion
+> sort out admin page - simplify/consolidate
+>
+> for me to test bulk editor
+
+## 2026-12-09
+
+### 14:04 UTC
+
+> resume
+
+### 17:22 UTC
+
+> please. for 1 - if this makes sense, create a ranked list of likeliest ingredients to be the 'main' thing. ie. if there is paneer, that's likely. salt, probably bottom of the list unless it's eg. 'salt and pepper tofu/squid'.
+> go

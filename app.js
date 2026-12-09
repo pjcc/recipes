@@ -2,7 +2,7 @@
 // Security: every piece of recipe data reaches the page through textContent or
 // a checked attribute (see h()), never innerHTML. URLs pass safeUrl() first.
 import { firebaseConfig, SCRAPE_URL, APP_URL } from './config.js';
-import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf } from './lib.js';
+import { cleanRecipe, safeUrl, slug, validId, searchRecipes, recipeUses, suggest, topTags, LIMITS, dishEmoji, canonicalOf, mainIngredients } from './lib.js';
 import { convertText, scaleText, baseServings } from './units.js';
 import { guessTag, tidyLine, tidyServings } from './worker/src/parse.js';
 import { photoSearchUrl, pickPhoto } from './worker/src/photo.js';
@@ -536,7 +536,7 @@ function card(r, extra) {
     r.cooked ? h('span', { class: 'stamp' }, icon('check'), 'Cooked') : null,
     r.rating ? h('span', { class: 'stars-mini', 'aria-label': `${r.rating} out of 5`, text: '★'.repeat(r.rating) }) : null,
     r.makeAgain === 'yes' ? h('span', { text: 'Make again' }) : null,
-    extra || h('span', { class: 'card-tags', text: (r.tags || []).slice(0, 4).join(', ') }),
+    extra || h('span', { class: 'card-tags', text: mainIngredients(r).slice(0, 4).join(', ') }),
   ];
   return h('li', {}, h('a', { class: 'card', href: `#/r/${encodeURIComponent(r.id)}`, dataset: { cat: r.category || 'Other', id: r.id } },
     thumb, h('div', {}, h('div', { class: 'card-name', text: r.name }), h('div', { class: 'card-meta' }, meta))));
