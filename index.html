@@ -143,7 +143,8 @@
   </div>
 
   <!-- Account menu -->
-  <dialog id="menu" aria-labelledby="menu-title" closedby="any">
+  <!-- No Close button: a tap outside or Escape closes it. Opens with focus on the panel itself, not Admin -->
+  <dialog id="menu" aria-labelledby="menu-title" closedby="any" tabindex="-1">
     <h1 id="menu-title" class="dialog-title">Account</h1>
     <p class="menu-email" id="menu-email"></p>
     <div class="menu-actions">
@@ -154,7 +155,6 @@
       <summary>Sources</summary>
       <ul class="source-list" id="inspiration-list"></ul>
     </details>
-    <form method="dialog"><button class="btn btn-quiet" autofocus>Close</button></form>
   </dialog>
 
   <!-- Add or edit tags (recipe categories) -->

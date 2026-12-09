@@ -1739,7 +1739,7 @@ async function checkFetcher(out) {
 }
 
 // ---------- Menu: export / import / sign out ----------
-$('#menu-btn').addEventListener('click', () => $('#menu').showModal());
+$('#menu-btn').addEventListener('click', () => { $('#menu').showModal(); $('#menu').focus(); });
 $('#signin-btn').addEventListener('click', async () => {
   $('#signin-error').textContent = '';
   try { await store.signIn(); } catch (e) {
