@@ -44,6 +44,18 @@
         </form>
         <p class="gate-text gate-sent" id="email-sent" role="status" hidden></p>
         <p class="gate-error" id="signin-error" role="alert"></p>
+        <!-- Home-screen app on iPhone: a tapped link opens in Safari, which keeps
+             its own sign-in, so the link is copied and pasted in here instead -->
+        <div class="paste-link" id="paste-link" hidden>
+          <p class="label">Got the email?</p>
+          <p class="hint">Tap the sign-in link, then Copy link for the app on the page that opens. Or press and hold the link and choose Copy Link. Then come back here.</p>
+          <button type="button" class="btn btn-primary" id="paste-btn">Paste link</button>
+          <form class="email-row" id="paste-form" novalidate hidden>
+            <input type="url" id="paste-input" autocomplete="off" inputmode="url" placeholder="Paste the link here" enterkeyhint="go" aria-label="Sign-in link">
+            <button type="submit" class="btn btn-primary">Sign in</button>
+          </form>
+          <p class="gate-error" id="paste-error" role="alert"></p>
+        </div>
       </div>
       <div data-show="confirm">
         <form class="email-form" id="confirm-form" novalidate>
@@ -55,6 +67,12 @@
           </div>
         </form>
         <p class="gate-error" id="confirm-error" role="alert"></p>
+        <div class="paste-link" id="copy-for-app" hidden>
+          <p class="gate-or"><span>or</span></p>
+          <p class="label">Using Recipes from your home screen?</p>
+          <p class="hint">Copy this link, then open Recipes from your home screen and tap Paste link.</p>
+          <button type="button" class="btn btn-primary" id="copy-link-btn">Copy link for the app</button>
+        </div>
       </div>
       <div data-show="denied">
         <p class="gate-text"><strong id="denied-email"></strong> <span id="denied-msg">is not on the list yet.</span></p>

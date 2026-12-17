@@ -117,8 +117,9 @@ async function firebaseStore() {
       return A.sendSignInLinkToEmail(auth, email, { url: APP_URL, handleCodeInApp: true });
     },
     linkPending() { return A.isSignInWithEmailLink(auth, location.href); },
-    async finishLink(email) {
-      await A.signInWithEmailLink(auth, email, location.href);
+    isLink(url) { return A.isSignInWithEmailLink(auth, url); },
+    async finishLink(email, url = location.href) {
+      await A.signInWithEmailLink(auth, email, url);
       localStorage.removeItem(LINK_EMAIL_KEY);
     },
     async myRequest(email) {
@@ -223,7 +224,7 @@ function demoStore() {
     onUser(cb) { cb({ email: 'demo@localhost', displayName: 'Demo' }); },
     async signIn() {}, async signOut() { localStorage.removeItem(KEY); location.reload(); },
     async access() { return { approved: true, admin: true }; },
-    async sendLink() {}, async sendInvite() {}, linkPending() { return false; }, async finishLink() {},
+    async sendLink() {}, async sendInvite() {}, linkPending() { return false; }, isLink() { return false; }, async finishLink() {},
     async myRequest() { return null; }, async requestAccess() {},
     watchPeople(cb) { this._people = cb; cb({ allowed: [{ id: 'demo@localhost', name: 'Demo', admin: true }], requests: [], suggestions: [] }); },
     async addPerson() {}, async updatePerson() {}, async block() {}, async removePerson() {}, async unblock() {},
@@ -270,6 +271,11 @@ async function boot() {
   }
   if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  // Home-screen app on iPhone: offer to paste a link. In Safari on iPhone, a
+  // link that cannot finish here can be copied across to the app instead
+  $('#paste-link').hidden = !(IOS && STANDALONE);
+  $('#copy-for-app').hidden = !(IOS && !STANDALONE);
+
   // Arrived from an emailed sign-in link
   let awaitingLink = false;
   if (store.linkPending()) {
@@ -296,6 +302,11 @@ async function boot() {
     route();
   });
 }
+
+// iPhone and iPad (iPadOS reports itself as a Mac with a touch screen), and
+// whether the app was opened from the home screen rather than in Safari
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 // Strip the one-time code from the address bar once it has been used (or failed)
 const cleanUrl = () => history.replaceState(null, '', location.pathname + location.hash);
@@ -1763,13 +1774,62 @@ $('#email-form').addEventListener('submit', async (e) => {
     await store.sendLink(email);
     form.hidden = true;
     $('#email-sent').hidden = false;
-    $('#email-sent').textContent = `Sign-in link sent to ${email}. Open it on this device. Not there in a minute or two? Check your spam or junk folder.`;
+    $('#email-sent').textContent = IOS && STANDALONE
+      ? `Sign-in link sent to ${email}. Not there in a minute or two? Check your spam or junk folder.`
+      : `Sign-in link sent to ${email}. Open it on this device. Not there in a minute or two? Check your spam or junk folder.`;
   } catch (err) {
     $('#signin-error').textContent = err && err.code === 'auth/quota-exceeded'
       ? 'Too many sign-in emails today. Try again tomorrow, or use Google.'
       : `Could not send the link (${(err && err.code) || 'unknown error'}).`;
   } finally { btn.disabled = false; }
 });
+// Outlook can wrap links in its Safe Links redirect: the real link is in ?url=
+function unwrapLink(text) {
+  let url = text.trim();
+  try {
+    const u = new URL(url);
+    if (/safelinks\.protection\.outlook\.com$/.test(u.hostname) && u.searchParams.get('url')) url = u.searchParams.get('url');
+  } catch { /* not a URL: isLink says no */ }
+  return url;
+}
+
+async function signInWithPasted(text) {
+  const err = $('#paste-error');
+  err.textContent = '';
+  const url = unwrapLink(text);
+  if (!store.isLink(url)) { err.textContent = 'That is not a sign-in link. Copy the link from the email and try again.'; return; }
+  const email = (localStorage.getItem(LINK_EMAIL_KEY) || $('#email-input').value).trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) { err.textContent = 'Type your email address in the box above, then paste the link again.'; $('#email-input').focus(); return; }
+  try {
+    await store.finishLink(email, url);
+  } catch (e) {
+    const used = e && (e.code === 'auth/invalid-action-code' || e.code === 'auth/expired-action-code');
+    err.textContent = used ? 'That link has expired or was already used. Send a new one and paste that.'
+      : e && e.code === 'auth/invalid-email' ? `That link was not sent to ${email}. Type the right address above and paste it again.`
+      : `Sign-in did not work (${(e && e.code) || 'unknown error'}).`;
+  }
+}
+
+$('#paste-btn').addEventListener('click', async () => {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch { /* not allowed: fall back to the box */ }
+  if (text) { $('#paste-form').hidden = true; await signInWithPasted(text); return; }
+  // No clipboard access: let them paste into a box by hand
+  $('#paste-form').hidden = false;
+  $('#paste-input').focus();
+});
+$('#paste-form').addEventListener('submit', (e) => { e.preventDefault(); signInWithPasted($('#paste-input').value); });
+
+$('#copy-link-btn').addEventListener('click', async () => {
+  const btn = $('#copy-link-btn');
+  try {
+    await navigator.clipboard.writeText(location.href);
+    btn.textContent = 'Copied. Now open Recipes from your home screen';
+  } catch {
+    btn.textContent = 'Could not copy. Press and hold the link in the email and choose Copy Link';
+  }
+});
+
 $('#confirm-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('#confirm-input').value.trim().toLowerCase();
