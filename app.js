@@ -1753,13 +1753,15 @@ const EMAIL_RE = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
 $('#email-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('#email-input').value.trim().toLowerCase();
-  const btn = e.currentTarget.querySelector('button');
+  // currentTarget is null once the handler has awaited, so hold the form now
+  const form = e.currentTarget;
+  const btn = form.querySelector('button');
   $('#signin-error').textContent = '';
   if (!EMAIL_RE.test(email)) { $('#signin-error').textContent = 'Enter a full email address.'; return; }
   btn.disabled = true;
   try {
     await store.sendLink(email);
-    e.currentTarget.hidden = true;
+    form.hidden = true;
     $('#email-sent').hidden = false;
     $('#email-sent').textContent = `Sign-in link sent to ${email}. Open it on this device. Not there in a minute or two? Check your spam or junk folder.`;
   } catch (err) {
@@ -1776,11 +1778,12 @@ $('#confirm-form').addEventListener('submit', async (e) => {
   await finishLink(email);
 });
 $('#request-btn').addEventListener('click', async (e) => {
-  e.currentTarget.disabled = true;
+  const btn = e.currentTarget;
+  btn.disabled = true;
   try {
     await store.requestAccess(state.user.email, state.user.displayName || '');
     showDenied(state.user.email);
-  } catch { toast('Could not send the request. Try again'); e.currentTarget.disabled = false; }
+  } catch { toast('Could not send the request. Try again'); btn.disabled = false; }
 });
 $('#signout-btn').addEventListener('click', () => { flushNotes(); store.signOut(); });
 
