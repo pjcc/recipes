@@ -112,6 +112,10 @@ body:not([data-state=boot], [data-state=signin], [data-state=denied], [data-stat
 .email-row input { flex: 1; min-inline-size: 0; inline-size: auto; padding: .55rem .75rem; border-radius: var(--radius-ctl); border: 1px solid var(--line); background: var(--card); }
 .gate-sent { margin-block: 1rem 0; color: var(--ink); }
 .gate-buttons { display: grid; gap: .5rem; }
+.paste-link { text-align: start; }
+.paste-link .hint { margin-block: .25rem .75rem; font-size: .82rem; }
+.paste-link > .btn { inline-size: 100%; }
+.paste-link .gate-error:empty { display: none; }
 [data-show] { display: none; }
 body[data-state=boot] [data-show=boot],
 body[data-state=signin] [data-show=signin],
